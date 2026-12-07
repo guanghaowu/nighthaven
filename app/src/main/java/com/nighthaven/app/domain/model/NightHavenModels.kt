@@ -62,6 +62,7 @@ data class FlameState(
     val totalResisted: Int = 0,
     val totalBreathingSessions: Int = 0,
     val totalSlipsRepaired: Int = 0,
+    val totalHugs: Int = 0,
     val tonightAttempts: Int = 0,
     val tonightResisted: Int = 0,
     val lastSessionDateKey: String = ""
@@ -74,6 +75,13 @@ data class FlameState(
             else -> "休养中的余烬"
         }
 }
+
+data class NightPostcard(
+    val id: String,
+    val title: String,
+    val message: String,
+    val signOff: String
+)
 
 data class NightEvent(
     val timestampMs: Long,
@@ -117,5 +125,7 @@ data class NightHavenState(
     val flame: FlameState = FlameState(),
     val recentEvents: List<NightEvent> = emptyList(),
     val readCardIds: Set<String> = emptySet(),
+    val collectedPostcardIds: Set<String> = emptySet(),
+    val pendingPostcardId: String? = "pc_01",
     val lastEmotion: EmotionTag? = null
 )

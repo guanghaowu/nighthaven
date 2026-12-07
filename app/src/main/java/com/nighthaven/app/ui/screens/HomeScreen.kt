@@ -2,6 +2,7 @@ package com.nighthaven.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,26 +22,34 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nighthaven.app.data.NightHavenRepository
+import com.nighthaven.app.domain.engine.CompanionDialogueEngine
 import com.nighthaven.app.domain.engine.FlameCompanionEngine
 import com.nighthaven.app.domain.engine.MicroCardLibrary
 import com.nighthaven.app.domain.model.EmotionTag
 import com.nighthaven.app.domain.model.NightHavenState
 import com.nighthaven.app.platform.AffectiveHapticsEngine
+import com.nighthaven.app.platform.HapticIntensity
 import com.nighthaven.app.platform.HyperOsHealthStatus
 import com.nighthaven.app.ui.components.LivingFlameCanvas
 import com.nighthaven.app.ui.theme.NightPalette
+import kotlinx.coroutines.delay
 
 @Composable
 fun HomeScreen(
@@ -53,11 +62,28 @@ fun HomeScreen(
 ) {
     val context = LocalContext.current
     val haptics = remember { AffectiveHapticsEngine(context) }
-    val greeting = remember(state.flame, isNightNow, state.lastEmotion) {
-        FlameCompanionEngine.compassionateGreeting(state.flame, isNightNow, state.lastEmotion)
+    var isHugging by remember { mutableStateOf(false) }
+    var speechBubble by remember {
+        mutableStateOf(
+            FlameCompanionEngine.compassionateGreeting(state.flame, isNightNow, state.lastEmotion)
+        )
+    }
+    var postcardExpanded by remember { mutableStateOf(false) }
+
+    val pendingPostcard = remember(state.pendingPostcardId) {
+        CompanionDialogueEngine.findPostcard(state.pendingPostcardId)
     }
     val recommendedCard = remember(state.lastEmotion, state.readCardIds) {
         MicroCardLibrary.recommendForEmotion(state.lastEmotion, state.readCardIds)
+    }
+
+    // While user holds/hugs the flame, emit warm slow heartbeat pulses via K70E linear motor
+    LaunchedEffect(isHugging, state.settings.hapticsEnabled) {
+        if (!isHugging || !state.settings.hapticsEnabled) return@LaunchedEffect
+        while (isHugging) {
+            haptics.playWarmHeartbeat(HapticIntensity.BALANCED)
+            delay(1100L)
+        }
     }
 
     Box(
@@ -80,7 +106,7 @@ fun HomeScreen(
                 .padding(horizontal = 24.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Minimalist top status pill (no heavy box border)
+            // Minimalist top status pill
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(100.dp))
@@ -108,43 +134,129 @@ fun HomeScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(22.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // Hero Focal Point: Living Flame (tap for warm heartbeat!)
+            // Reactive Companion Speech Bubble
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(NightPalette.DeepSurface)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                Text(
+                    text = if (isHugging) "正在抱抱你… 感受掌心慢慢传来的心跳吧" else speechBubble,
+                    color = if (isHugging) NightPalette.CandleAmber else NightPalette.WarmLinen.copy(alpha = 0.92f),
+                    fontSize = 14.sp,
+                    lineHeight = 21.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Interactive Living Flame (Tap = blink + talk, Hold = warm hug + crescent eyes + heartbeats!)
             LivingFlameCanvas(
                 warmth = state.flame.warmth,
-                size = 200.dp,
-                modifier = Modifier.clickable {
-                    if (state.settings.hapticsEnabled) haptics.playWarmHeartbeat()
+                size = 204.dp,
+                isHugging = isHugging,
+                modifier = Modifier.pointerInput(isNightNow, state.lastEmotion, state.settings.hapticsEnabled) {
+                    detectTapGestures(
+                        onTap = {
+                            if (state.settings.hapticsEnabled) {
+                                haptics.playWarmHeartbeat(HapticIntensity.GENTLE)
+                            }
+                            speechBubble = CompanionDialogueEngine.nextTapBubble(isNightNow, state.lastEmotion)
+                        },
+                        onPress = {
+                            val pressStart = System.currentTimeMillis()
+                            isHugging = true
+                            tryAwaitRelease()
+                            val heldMs = System.currentTimeMillis() - pressStart
+                            isHugging = false
+                            if (heldMs >= 450L) {
+                                NightHavenRepository.recordHug()
+                                speechBubble = CompanionDialogueEngine.nextHugBubble()
+                            }
+                        }
+                    )
                 }
             )
 
-            Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = state.flame.stageName,
+                text = "${state.flame.stageName} · 暖意 ${state.flame.warmth}%",
                 color = NightPalette.WarmLinen,
-                fontSize = 22.sp,
+                fontSize = 19.sp,
                 fontWeight = FontWeight.SemiBold
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "暖意 ${state.flame.warmth}% · 今晚守住 ${state.flame.tonightResisted} 次 · 累计 ${state.flame.totalResisted} 次",
-                color = NightPalette.CandleAmber.copy(alpha = 0.85f),
-                fontSize = 12.sp
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = greeting,
+                text = "轻点对话 · 长按抱抱它（已拥抱 ${state.flame.totalHugs} 次 · 守住 ${state.flame.totalResisted} 次）",
                 color = NightPalette.MutedAsh,
-                fontSize = 14.sp,
-                lineHeight = 22.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 8.dp)
+                fontSize = 11.sp
             )
 
-            Spacer(modifier = Modifier.height(24.dp))
+            // Night-Patrol Postcard (Finch-style bidirectional care loop!)
+            if (pendingPostcard != null) {
+                Spacer(modifier = Modifier.height(18.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(NightPalette.CandleAmber.copy(alpha = 0.13f))
+                        .clickable { postcardExpanded = !postcardExpanded }
+                        .padding(16.dp)
+                ) {
+                    Text(
+                        text = if (postcardExpanded) "小火苗的夜巡纸条 · ${pendingPostcard.title}"
+                        else "小火苗刚带回一张新纸条：${pendingPostcard.title}（点开读一读）",
+                        color = NightPalette.CandleAmber,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    if (postcardExpanded) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = pendingPostcard.message,
+                            color = NightPalette.WarmLinen.copy(alpha = 0.92f),
+                            fontSize = 13.sp,
+                            lineHeight = 21.sp
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = pendingPostcard.signOff,
+                            color = NightPalette.MutedAsh,
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Button(
+                            onClick = {
+                                if (state.settings.hapticsEnabled) {
+                                    haptics.playWarmHeartbeat(HapticIntensity.BALANCED)
+                                }
+                                NightHavenRepository.collectPendingPostcard()
+                                postcardExpanded = false
+                                speechBubble = "纸条收好啦～ 今晚也请好好照顾自己。"
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = NightPalette.CandleAmber,
+                                contentColor = Color(0xFF1A1208)
+                            ),
+                            shape = RoundedCornerShape(100.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("摸摸头 · 收下这张纸条", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
 
-            // Single unmistakable Primary Action
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // Primary Action
             Button(
                 onClick = onOpenBreathing,
                 colors = ButtonDefaults.buttonColors(
@@ -163,9 +275,9 @@ fun HomeScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(22.dp))
 
-            // Clean Emotion Check-in Strip (zero cluttered wrapper box)
+            // Clean Emotion Check-in Strip
             Text(
                 text = "此刻最真实的感受（轻点即推荐微卡片）",
                 color = NightPalette.MutedAsh,
@@ -204,7 +316,7 @@ fun HomeScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
             // Editorial Tonight's Micro-Card
             Column(
@@ -216,7 +328,7 @@ fun HomeScreen(
                     .padding(18.dp)
             ) {
                 Text(
-                    text = recommendedCard.category.label,
+                    text = "${recommendedCard.category.label} · 已收藏 ${state.collectedPostcardIds.size}/${CompanionDialogueEngine.allPostcards.size} 张夜巡纸条",
                     color = NightPalette.CandleAmber,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium

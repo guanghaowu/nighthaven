@@ -2,6 +2,7 @@ package com.nighthaven.app.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.nighthaven.app.domain.engine.CompanionDialogueEngine
 import com.nighthaven.app.domain.engine.FlameCompanionEngine
 import com.nighthaven.app.domain.engine.NightWindowPolicy
 import com.nighthaven.app.domain.model.EmotionTag
@@ -82,9 +83,12 @@ object NightHavenRepository {
                 packageName = packageName,
                 emotion = emotion?.name ?: ""
             )
+            val nextPending = current.pendingPostcardId
+                ?: CompanionDialogueEngine.nextUnreadPostcard(current.collectedPostcardIds)?.id
             current.copy(
                 flame = nextFlame,
                 lastEmotion = emotion ?: current.lastEmotion,
+                pendingPostcardId = nextPending,
                 recentEvents = (listOf(event) + current.recentEvents).take(MAX_EVENTS)
             )
         }
@@ -119,9 +123,39 @@ object NightHavenRepository {
                 timestampMs = System.currentTimeMillis(),
                 type = "BREATHING_DONE"
             )
+            val nextPending = current.pendingPostcardId
+                ?: CompanionDialogueEngine.nextUnreadPostcard(current.collectedPostcardIds)?.id
             current.copy(
                 flame = nextFlame,
+                pendingPostcardId = nextPending,
                 recentEvents = (listOf(event) + current.recentEvents).take(MAX_EVENTS)
+            )
+        }
+    }
+
+    fun recordHug() {
+        val sessionKey = currentSessionKey()
+        mutateState { current ->
+            val aligned = FlameCompanionEngine.alignNightSession(current.flame, sessionKey)
+            val nextFlame = aligned.copy(
+                warmth = (aligned.warmth + 2).coerceAtMost(100),
+                totalHugs = aligned.totalHugs + 1
+            )
+            val nextPending = current.pendingPostcardId
+                ?: CompanionDialogueEngine.nextUnreadPostcard(current.collectedPostcardIds)?.id
+            current.copy(
+                flame = nextFlame,
+                pendingPostcardId = nextPending
+            )
+        }
+    }
+
+    fun collectPendingPostcard() {
+        mutateState { current ->
+            val pending = current.pendingPostcardId ?: return@mutateState current
+            current.copy(
+                collectedPostcardIds = current.collectedPostcardIds + pending,
+                pendingPostcardId = null
             )
         }
     }
@@ -199,12 +233,15 @@ object NightHavenRepository {
                 put("totalResisted", f.totalResisted)
                 put("totalBreathingSessions", f.totalBreathingSessions)
                 put("totalSlipsRepaired", f.totalSlipsRepaired)
+                put("totalHugs", f.totalHugs)
                 put("tonightAttempts", f.tonightAttempts)
                 put("tonightResisted", f.tonightResisted)
                 put("lastSessionDateKey", f.lastSessionDateKey)
             })
             put("lastEmotion", state.lastEmotion?.name ?: "")
             put("readCardIds", JSONArray(state.readCardIds.toList()))
+            put("collectedPostcardIds", JSONArray(state.collectedPostcardIds.toList()))
+            put("pendingPostcardId", state.pendingPostcardId ?: "")
             put("recentEvents", JSONArray().apply {
                 state.recentEvents.forEach { ev ->
                     put(JSONObject().apply {
@@ -249,6 +286,7 @@ object NightHavenRepository {
                 totalResisted = fj.optInt("totalResisted", 0),
                 totalBreathingSessions = fj.optInt("totalBreathingSessions", 0),
                 totalSlipsRepaired = fj.optInt("totalSlipsRepaired", 0),
+                totalHugs = fj.optInt("totalHugs", 0),
                 tonightAttempts = fj.optInt("tonightAttempts", 0),
                 tonightResisted = fj.optInt("tonightResisted", 0),
                 lastSessionDateKey = fj.optString("lastSessionDateKey", "")
@@ -260,6 +298,12 @@ object NightHavenRepository {
         val lastEmotionName = root.optString("lastEmotion", "")
         val lastEmotion = EmotionTag.entries.firstOrNull { it.name == lastEmotionName }
         val readIds = root.optJSONArray("readCardIds")?.toStringSet() ?: emptySet()
+        val collectedPostcards = root.optJSONArray("collectedPostcardIds")?.toStringSet() ?: emptySet()
+        val pendingPostcardRaw = if (root.has("pendingPostcardId")) {
+            root.optString("pendingPostcardId", "").ifBlank { null }
+        } else {
+            CompanionDialogueEngine.nextUnreadPostcard(collectedPostcards)?.id
+        }
 
         val events = mutableListOf<NightEvent>()
         val ej = root.optJSONArray("recentEvents")
@@ -285,6 +329,8 @@ object NightHavenRepository {
             flame = flame,
             recentEvents = events,
             readCardIds = readIds,
+            collectedPostcardIds = collectedPostcards,
+            pendingPostcardId = pendingPostcardRaw,
             lastEmotion = lastEmotion
         )
     }
