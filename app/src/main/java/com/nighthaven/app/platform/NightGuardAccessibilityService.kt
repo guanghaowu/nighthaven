@@ -1,0 +1,164 @@
+package com.nighthaven.app.platform
+
+import android.accessibilityservice.AccessibilityService
+import android.os.Handler
+import android.os.Looper
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityWindowInfo
+import com.nighthaven.app.data.NightHavenRepository
+import com.nighthaven.app.ui.overlay.NightOverlayController
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+
+class NightGuardAccessibilityService : AccessibilityService() {
+
+    companion object {
+        @Volatile
+        private var instance: NightGuardAccessibilityService? = null
+
+        val isOverlayShowing = AtomicBoolean(false)
+
+        @Volatile
+        private var currentForegroundPackage: String? = null
+
+        @Volatile
+        private var ignoredPackage: String? = null
+
+        @Volatile
+        private var ignoreUntilMs: Long = 0L
+
+        private val mainHandler = Handler(Looper.getMainLooper())
+        private val expiryRunnables = ConcurrentHashMap<String, Runnable>()
+
+        fun isRunning(): Boolean = instance != null
+
+        fun performGoHome(): Boolean {
+            return instance?.performGlobalAction(GLOBAL_ACTION_HOME) ?: false
+        }
+
+        fun markOverlayClosed(packageName: String?, returnedHome: Boolean) {
+            isOverlayShowing.set(false)
+            if (returnedHome) {
+                currentForegroundPackage = null
+                ignoredPackage = packageName
+                ignoreUntilMs = System.currentTimeMillis() + 450L
+            } else {
+                currentForegroundPackage = packageName
+                ignoredPackage = null
+                ignoreUntilMs = 0L
+            }
+        }
+
+        fun scheduleGraceExpiry(packageName: String, appName: String, graceMinutes: Int) {
+            if (packageName.isBlank() || graceMinutes <= 0) return
+            cancelGraceExpiry(packageName)
+            val task = Runnable {
+                val svc = instance ?: return@Runnable
+                val state = NightHavenRepository.state.value
+                if (currentForegroundPackage == packageName &&
+                    state.settings.guardEnabled &&
+                    packageName in state.settings.monitoredPackages &&
+                    !NightHavenRepository.isInGracePeriod(packageName) &&
+                    !isOverlayShowing.get()
+                ) {
+                    svc.triggerOverlay(packageName, appName)
+                }
+            }
+            expiryRunnables[packageName] = task
+            mainHandler.postDelayed(task, graceMinutes * 60_000L + 500L)
+        }
+
+        fun cancelGraceExpiry(packageName: String) {
+            expiryRunnables.remove(packageName)?.let { mainHandler.removeCallbacks(it) }
+        }
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
+        NightHavenRepository.init(this)
+        if (NightHavenRepository.state.value.settings.keepAliveNotification) {
+            NightKeepAliveService.start(this)
+        }
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event == null) return
+        val type = event.eventType
+        if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            type != AccessibilityEvent.TYPE_WINDOWS_CHANGED
+        ) {
+            return
+        }
+        if (isOverlayShowing.get() || NightOverlayController.isShowing()) return
+
+        val activePkg = resolveForegroundPackage(event) ?: return
+        if (shouldIgnoreSystemPackage(activePkg)) return
+
+        val now = System.currentTimeMillis()
+        if (activePkg == ignoredPackage && now < ignoreUntilMs) return
+        if (activePkg == currentForegroundPackage) return
+
+        currentForegroundPackage = activePkg
+
+        val state = NightHavenRepository.state.value
+        if (!state.settings.guardEnabled) return
+        if (activePkg !in state.settings.monitoredPackages) return
+        if (NightHavenRepository.isInGracePeriod(activePkg)) return
+
+        triggerOverlay(activePkg, resolveAppLabel(activePkg))
+    }
+
+    internal fun triggerOverlay(pkg: String, appName: String) {
+        if (!isOverlayShowing.compareAndSet(false, true)) return
+        NightOverlayController.show(
+            context = this,
+            targetPackage = pkg,
+            appName = appName,
+            isPreview = false
+        )
+    }
+
+    private fun resolveForegroundPackage(event: AccessibilityEvent): String? {
+        val fromWindows = runCatching {
+            windows?.firstOrNull {
+                it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.isActive
+            }?.root?.packageName?.toString()
+        }.getOrNull()
+        if (!fromWindows.isNullOrBlank()) return fromWindows
+        return event.packageName?.toString()?.takeIf { it.isNotBlank() }
+    }
+
+    private fun shouldIgnoreSystemPackage(pkg: String): Boolean {
+        return pkg == packageName ||
+            pkg == "com.android.systemui" ||
+            pkg.contains("inputmethod") ||
+            pkg.contains("keyboard") ||
+            pkg == "com.miui.home"
+    }
+
+    private fun resolveAppLabel(pkg: String): String {
+        return runCatching {
+            val info = packageManager.getApplicationInfo(pkg, 0)
+            packageManager.getApplicationLabel(info).toString()
+        }.getOrElse {
+            when (pkg) {
+                "tv.danmaku.bili" -> "哔哩哔哩"
+                "com.ss.android.ugc.aweme" -> "抖音"
+                "com.zhiliaoapp.musically", "com.ss.android.ugc.trill" -> "TikTok"
+                "com.xingin.xhs" -> "小红书"
+                "com.smile.gifmaker" -> "快手"
+                else -> "娱乐应用"
+            }
+        }
+    }
+
+    override fun onInterrupt() = Unit
+
+    override fun onDestroy() {
+        super.onDestroy()
+        instance = null
+        expiryRunnables.values.forEach { mainHandler.removeCallbacks(it) }
+        expiryRunnables.clear()
+    }
+}

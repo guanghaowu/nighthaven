@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">栖夜</string>
+    <string name="night_launcher_label">栖夜·深夜桌面</string>
+    <string name="accessibility_service_label">栖夜深夜守护服务</string>
+    <string name="accessibility_service_description">用于在深夜高危时段识别打开的娱乐/直播应用，并弹出静音触觉呼吸与递增阻力护栏。所有数据严格保存在本机，绝不上传网络。</string>
+</resources>
