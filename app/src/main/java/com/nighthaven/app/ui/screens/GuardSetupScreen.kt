@@ -2,11 +2,12 @@ package com.nighthaven.app.ui.screens
 
 import android.content.Intent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +24,11 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,17 +42,14 @@ import com.nighthaven.app.domain.model.NightHavenState
 import com.nighthaven.app.domain.model.NightWindow
 import com.nighthaven.app.platform.HyperOsHealthStatus
 import com.nighthaven.app.platform.HyperOsSurvivalHelper
+import com.nighthaven.app.platform.InstalledAppInfo
+import com.nighthaven.app.platform.InstalledAppsHelper
+import com.nighthaven.app.ui.components.AppPickerDialog
 import com.nighthaven.app.ui.launcher.NightLauncherActivity
 import com.nighthaven.app.ui.overlay.NightOverlayController
 import com.nighthaven.app.ui.theme.NightPalette
-
-private val PRESET_APPS = listOf(
-    "tv.danmaku.bili" to "哔哩哔哩 (B站)",
-    "com.ss.android.ugc.aweme" to "抖音",
-    "com.zhiliaoapp.musically" to "TikTok",
-    "com.xingin.xhs" to "小红书",
-    "com.smile.gifmaker" to "快手"
-)
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val NIGHT_WINDOW_PRESETS = listOf(
     NightWindow(22, 30, 2, 30),
@@ -54,6 +57,7 @@ private val NIGHT_WINDOW_PRESETS = listOf(
     NightWindow(22, 0, 6, 0)
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GuardSetupScreen(
     state: NightHavenState,
@@ -61,6 +65,51 @@ fun GuardSetupScreen(
     onRefreshHealth: () -> Unit
 ) {
     val context = LocalContext.current
+    var installedApps by remember { mutableStateOf<List<InstalledAppInfo>>(emptyList()) }
+    var showMonitoredPicker by remember { mutableStateOf(false) }
+    var showWhitelistPicker by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        installedApps = withContext(Dispatchers.IO) {
+            InstalledAppsHelper.queryLaunchableApps(context)
+        }
+    }
+
+    val appLabelMap = remember(installedApps) {
+        installedApps.associate { it.packageName to it.label }
+    }
+
+    if (showMonitoredPicker) {
+        AppPickerDialog(
+            title = "自定义受守护的娱乐/直播应用",
+            subtitle = "手机里任何容易让你深夜滑入的应用都可以勾选加入",
+            allApps = installedApps,
+            selectedPackages = state.settings.monitoredPackages,
+            onTogglePackage = { pkg, checked ->
+                NightHavenRepository.updateSettings { s ->
+                    val next = if (checked) s.monitoredPackages + pkg else s.monitoredPackages - pkg
+                    s.copy(monitoredPackages = next)
+                }
+            },
+            onDismiss = { showMonitoredPicker = false }
+        )
+    }
+
+    if (showWhitelistPicker) {
+        AppPickerDialog(
+            title = "自定义深夜桌面白名单工具",
+            subtitle = "音频软件（网易云/Spotify/小宇宙）、阅读、微光等任意添加",
+            allApps = installedApps,
+            selectedPackages = state.settings.pinnedUtilityPackages,
+            onTogglePackage = { pkg, checked ->
+                NightHavenRepository.updateSettings { s ->
+                    val next = if (checked) s.pinnedUtilityPackages + pkg else s.pinnedUtilityPackages - pkg
+                    s.copy(pinnedUtilityPackages = next)
+                }
+            },
+            onDismiss = { showWhitelistPicker = false }
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -71,17 +120,17 @@ fun GuardSetupScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text(
-            text = "硬核守夜护栏 · 澎湃 OS 专项配置",
+            text = "硬核守夜护栏",
             color = NightPalette.WarmLinen,
-            fontSize = 18.sp,
+            fontSize = 20.sp,
             fontWeight = FontWeight.SemiBold
         )
 
-        // Master Switch + Haptics Switch
+        // Core Switches
         SectionCard(title = "核心开关") {
             ToggleRow(
                 title = "启用深夜护栏拦截",
-                subtitle = "开启后监测下方选中的直播/短视频应用",
+                subtitle = "开启后监测下方你自由选择的全部应用",
                 checked = state.settings.guardEnabled,
                 onCheckedChange = { enabled ->
                     NightHavenRepository.updateSettings { it.copy(guardEnabled = enabled) }
@@ -97,15 +146,101 @@ fun GuardSetupScreen(
             )
         }
 
-        // HyperOS 4-Step Anti-Kill Wizard
-        SectionCard(title = "红米 K70E 澎湃 OS 防清后台 4 步体检（${health.coreScore}/4）") {
+        // Extensible Monitored Apps
+        SectionCard(title = "受守护的娱乐/直播应用（已选 ${state.settings.monitoredPackages.size} 个）") {
             Text(
-                text = "为什么以前一键清后台就会失效？因为澎湃 OS 清理未加锁应用会触发强杀并撤销无障碍权限。按顺序完成以下 4 步即可稳如磐石：",
+                text = "支持扫描手机上全部已安装应用，自由添加/移除任意容易让你分心的 App：",
                 color = NightPalette.MutedAsh,
                 fontSize = 12.sp,
                 lineHeight = 18.sp
             )
+            Spacer(modifier = Modifier.height(6.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                state.settings.monitoredPackages.forEach { pkg ->
+                    val label = appLabelMap[pkg] ?: fallbackLabel(pkg)
+                    AppTagChip(label = label, isAccent = false)
+                }
+            }
             Spacer(modifier = Modifier.height(8.dp))
+            Button(
+                onClick = { showMonitoredPicker = true },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = NightPalette.ElevatedCard,
+                    contentColor = NightPalette.CandleAmber
+                ),
+                shape = RoundedCornerShape(100.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("+ 从手机全部应用中自由扩展/管理", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+
+        // Extensible Night Launcher + Whitelist
+        SectionCard(title = "深夜极简桌面 & 白名单工具（已选 ${state.settings.pinnedUtilityPackages.size} 个）") {
+            Text(
+                text = if (health.isNightLauncherDefault)
+                    "已设为默认桌面：解锁直达且清后台不退出。下方白名单可自由加入你的音频/阅读/冥想软件："
+                else
+                    "可自由添加音频软件（网易云/Spotify/小宇宙）、阅读、微光等工具到深夜极简桌面：",
+                color = NightPalette.MutedAsh,
+                fontSize = 12.sp,
+                lineHeight = 18.sp
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                state.settings.pinnedUtilityPackages.forEach { pkg ->
+                    val label = appLabelMap[pkg] ?: fallbackLabel(pkg)
+                    AppTagChip(label = label, isAccent = true)
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Button(
+                onClick = { showWhitelistPicker = true },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = NightPalette.ElevatedCard,
+                    contentColor = NightPalette.CalmSage
+                ),
+                shape = RoundedCornerShape(100.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("+ 自定义深夜白名单（音频/阅读/学习软件）", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = { HyperOsSurvivalHelper.openDefaultHomeSettings(context) },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = NightPalette.CandleAmber,
+                        contentColor = Color(0xFF1A1208)
+                    ),
+                    shape = RoundedCornerShape(100.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("设为默认桌面", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+                OutlinedButton(
+                    onClick = {
+                        context.startActivity(Intent(context, NightLauncherActivity::class.java))
+                    },
+                    shape = RoundedCornerShape(100.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("预览深夜桌面", color = NightPalette.WarmLinen, fontSize = 13.sp)
+                }
+            }
+        }
+
+        // HyperOS 4-Step Anti-Kill Wizard
+        SectionCard(title = "澎湃 OS 防清后台 4 步体检（${health.coreScore}/4）") {
             CheckStepRow(
                 title = "1. 开启悬浮窗权限",
                 done = health.overlayEnabled,
@@ -122,9 +257,7 @@ fun GuardSetupScreen(
                 title = "3. 电池无限制 + 澎湃自启动",
                 done = health.batteryUnrestricted,
                 actionLabel = "去设置",
-                onClick = {
-                    HyperOsSurvivalHelper.openBatterySettings(context)
-                }
+                onClick = { HyperOsSurvivalHelper.openBatterySettings(context) }
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -132,66 +265,26 @@ fun GuardSetupScreen(
             ) {
                 OutlinedButton(
                     onClick = { HyperOsSurvivalHelper.openXiaomiAutostartSettings(context) },
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(100.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("直达小米自启动管理", color = NightPalette.WarmLinen, fontSize = 12.sp)
+                    Text("直达小米自启动", color = NightPalette.WarmLinen, fontSize = 12.sp)
                 }
                 OutlinedButton(
                     onClick = onRefreshHealth,
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(100.dp)
                 ) {
                     Text("刷新体检", color = NightPalette.CandleAmber, fontSize = 12.sp)
                 }
             }
-            Spacer(modifier = Modifier.height(6.dp))
             ToggleRow(
-                title = "4. 我已在多任务界面长按「栖夜」点了小锁图标",
-                subtitle = "最关键一步！加锁后点击一键清理也不会杀死栖夜",
+                title = "4. 已在多任务界面长按「栖夜」点了小锁",
+                subtitle = "加锁后一键清后台不会杀死无障碍守护",
                 checked = state.settings.hyperOsRecentsLockedConfirmed,
                 onCheckedChange = { confirmed ->
                     NightHavenRepository.updateSettings { it.copy(hyperOsRecentsLockedConfirmed = confirmed) }
                 }
             )
-        }
-
-        // Optional Minimalist Night Launcher
-        SectionCard(title = "终极防绕过：可选「深夜极简桌面」") {
-            Text(
-                text = if (health.isNightLauncherDefault)
-                    "当前已设为系统默认桌面：一键清后台也绝不会退出守护，娱乐入口已隐藏。"
-                else
-                    "如果仍担心自己清后台，可将「栖夜·深夜桌面」设为默认桌面（白天随时可一键切回小米桌面）。",
-                color = NightPalette.MutedAsh,
-                fontSize = 12.sp,
-                lineHeight = 18.sp
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Button(
-                    onClick = { HyperOsSurvivalHelper.openDefaultHomeSettings(context) },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = NightPalette.CandleAmber,
-                        contentColor = Color(0xFF1A1208)
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("切换默认桌面", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                }
-                OutlinedButton(
-                    onClick = {
-                        context.startActivity(Intent(context, NightLauncherActivity::class.java))
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("直接预览深夜桌面", color = NightPalette.WarmLinen, fontSize = 13.sp)
-                }
-            }
         }
 
         // Night Window Selector
@@ -205,15 +298,10 @@ fun GuardSetupScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(100.dp))
                             .background(
                                 if (selected) NightPalette.CandleAmber.copy(alpha = 0.22f)
                                 else NightPalette.ElevatedCard
-                            )
-                            .border(
-                                1.dp,
-                                if (selected) NightPalette.CandleAmber else NightPalette.SubtleBorder,
-                                RoundedCornerShape(10.dp)
                             )
                             .clickable {
                                 NightHavenRepository.updateSettings { it.copy(nightWindow = preset) }
@@ -231,32 +319,8 @@ fun GuardSetupScreen(
             }
         }
 
-        // Monitored Apps
-        SectionCard(title = "受守护的娱乐/直播应用") {
-            PRESET_APPS.forEach { (pkg, label) ->
-                val enabled = pkg in state.settings.monitoredPackages
-                ToggleRow(
-                    title = label,
-                    subtitle = pkg,
-                    checked = enabled,
-                    onCheckedChange = { checked ->
-                        NightHavenRepository.updateSettings { s ->
-                            val next = if (checked) s.monitoredPackages + pkg else s.monitoredPackages - pkg
-                            s.copy(monitoredPackages = next)
-                        }
-                    }
-                )
-            }
-        }
-
-        // Live 3-Tier Friction Preview for instant verification on K70E
-        SectionCard(title = "实机验收：立即体验 3 阶递增护栏") {
-            Text(
-                text = "无需等到半夜，直接在这里点击预览深夜第 1/2/3 阶的真实拦截效果：",
-                color = NightPalette.MutedAsh,
-                fontSize = 12.sp
-            )
-            Spacer(modifier = Modifier.height(8.dp))
+        // Live 3-Tier Friction Preview
+        SectionCard(title = "实机验收：立即预览 3 阶递增护栏") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -273,7 +337,7 @@ fun GuardSetupScreen(
                                 previewAttemptIndex = idx
                             )
                         },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(100.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(label, color = NightPalette.CandleAmber, fontSize = 11.sp)
@@ -284,15 +348,47 @@ fun GuardSetupScreen(
     }
 }
 
+private fun fallbackLabel(pkg: String): String = when (pkg) {
+    "tv.danmaku.bili" -> "哔哩哔哩"
+    "com.ss.android.ugc.aweme" -> "抖音"
+    "com.zhiliaoapp.musically", "com.ss.android.ugc.trill" -> "TikTok"
+    "com.xingin.xhs" -> "小红书"
+    "com.smile.gifmaker" -> "快手"
+    "com.tencent.mm" -> "微信"
+    "com.tencent.mobileqq" -> "QQ"
+    "com.tencent.weread" -> "微信读书"
+    "com.android.deskclock" -> "时钟"
+    "com.android.settings" -> "设置"
+    else -> pkg.substringAfterLast('.')
+}
+
+@Composable
+private fun AppTagChip(label: String, isAccent: Boolean) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(100.dp))
+            .background(
+                if (isAccent) NightPalette.CalmSage.copy(alpha = 0.14f)
+                else NightPalette.ElevatedCard
+            )
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+    ) {
+        Text(
+            text = label,
+            color = if (isAccent) NightPalette.CalmSage else NightPalette.WarmLinen,
+            fontSize = 12.sp
+        )
+    }
+}
+
 @Composable
 private fun SectionCard(title: String, content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(NightPalette.DeepSurface)
-            .border(1.dp, NightPalette.SubtleBorder, RoundedCornerShape(18.dp))
-            .padding(16.dp),
+            .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text(
