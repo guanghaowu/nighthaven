@@ -120,13 +120,18 @@ class NightGuardAccessibilityService : AccessibilityService() {
     }
 
     private fun resolveForegroundPackage(event: AccessibilityEvent): String? {
+        // Fast path: check event.packageName first on TYPE_WINDOW_STATE_CHANGED (<15ms latency)
+        // so the overlay covers Bilibili/Douyin before the home feed renders a single frame.
+        val directPkg = event.packageName?.toString()?.takeIf { it.isNotBlank() }
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && directPkg != null) {
+            return directPkg
+        }
         val fromWindows = runCatching {
             windows?.firstOrNull {
                 it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.isActive
             }?.root?.packageName?.toString()
         }.getOrNull()
-        if (!fromWindows.isNullOrBlank()) return fromWindows
-        return event.packageName?.toString()?.takeIf { it.isNotBlank() }
+        return fromWindows?.takeIf { it.isNotBlank() } ?: directPkg
     }
 
     private fun shouldIgnoreSystemPackage(pkg: String): Boolean {

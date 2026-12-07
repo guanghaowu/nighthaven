@@ -1,7 +1,6 @@
 package com.nighthaven.app.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,14 +35,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nighthaven.app.data.NightHavenRepository
 import com.nighthaven.app.platform.AffectiveHapticsEngine
+import com.nighthaven.app.platform.HapticIntensity
 import com.nighthaven.app.ui.components.LivingFlameCanvas
 import com.nighthaven.app.ui.theme.NightPalette
 import kotlinx.coroutines.delay
 
-/**
- * Full-screen Dorm-Safe Palm Haptic Breathing.
- * Uses Redmi K70E X-axis linear motor for eyes-closed tactile warmth (4s inhale swell / 6s exhale fade).
- */
 @Composable
 fun BreathingScreen(
     flameWarmth: Int,
@@ -54,12 +50,12 @@ fun BreathingScreen(
 
     var isRunning by remember { mutableStateOf(false) }
     var pureBlackDormMode by remember { mutableStateOf(false) }
+    var intensity by remember { mutableStateOf(HapticIntensity.BALANCED) }
     var durationSeconds by remember { mutableIntStateOf(60) }
     var secondsLeft by remember { mutableIntStateOf(60) }
-    var phaseText by remember { mutableStateOf("把手机握在掌心或轻贴胸口，闭眼即可") }
+    var phaseText by remember { mutableStateOf("把手机稳稳握在掌心或轻贴胸口，闭眼跟随微震") }
     var completedMessage by remember { mutableStateOf<String?>(null) }
 
-    // Countdown loop
     LaunchedEffect(isRunning) {
         if (!isRunning) return@LaunchedEffect
         completedMessage = null
@@ -70,26 +66,25 @@ fun BreathingScreen(
         if (secondsLeft == 0 && isRunning) {
             isRunning = false
             haptics.cancel()
-            if (hapticsEnabled) haptics.playWarmHeartbeat()
+            if (hapticsEnabled) haptics.playWarmHeartbeat(intensity)
             NightHavenRepository.recordBreathingCompleted()
-            completedMessage = "已完成一轮掌心呼吸，火苗暖意 +5%。现在可以安心放下手机睡了。"
+            completedMessage = "一轮掌心呼吸已完成，火苗暖意 +5%。现在可以安心闭眼睡了。"
             secondsLeft = durationSeconds
         }
     }
 
-    // Synced 4s inhale / 6s exhale Affective Haptics loop
-    LaunchedEffect(isRunning, hapticsEnabled) {
+    LaunchedEffect(isRunning, hapticsEnabled, intensity) {
         if (!isRunning) {
             haptics.cancel()
             return@LaunchedEffect
         }
         while (isRunning && secondsLeft > 0) {
-            phaseText = "缓缓吸气 4 秒…（感受掌心微震渐强）"
-            if (hapticsEnabled) haptics.playInhaleWave()
+            phaseText = "吸气 4 秒 · 掌心温润震感渐强"
+            if (hapticsEnabled) haptics.playInhaleWave(intensity)
             delay(4000L)
             if (!isRunning || secondsLeft <= 0) break
-            phaseText = "慢慢吐气 6 秒…（双肩下沉，震动渐弱）"
-            if (hapticsEnabled) haptics.playExhaleWave()
+            phaseText = "吐气 6 秒 · 双肩下沉，震感渐弱"
+            if (hapticsEnabled) haptics.playExhaleWave(intensity)
             delay(6000L)
         }
     }
@@ -109,14 +104,14 @@ fun BreathingScreen(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = "${secondsLeft}s",
-                    color = Color(0xFF3A3024),
-                    fontSize = 36.sp,
+                    color = Color(0xFF3E3224),
+                    fontSize = 42.sp,
                     fontWeight = FontWeight.Light
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = "纯黑宿舍模式 · 闭眼感受掌心微震 · 轻触屏幕退出纯黑",
-                    color = Color(0xFF453B30),
+                    text = "纯黑宿舍模式 · 闭眼感受掌心微震 · 轻触屏幕退出",
+                    color = Color(0xFF4B3F31),
                     fontSize = 12.sp
                 )
             }
@@ -128,41 +123,65 @@ fun BreathingScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(NightPalette.ObsidianBg)
-            .padding(horizontal = 24.dp, vertical = 22.dp),
+            .padding(horizontal = 24.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
+        // Intensity segmented pill (lets K70E user dial in exact tactile warmth)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                text = "掌心触觉呼吸 · Affective Haptics",
-                color = NightPalette.CandleAmber,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium
+                text = "掌心触觉呼吸",
+                color = NightPalette.WarmLinen,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold
             )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = if (haptics.hasAmplitudeControl())
-                    "已检测到线性马达精细波形支持（红米 K70E 最佳体验）"
-                else "当前设备使用标准静音微震模式",
-                color = NightPalette.MutedAsh,
-                fontSize = 12.sp,
-                textAlign = TextAlign.Center
-            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(100.dp))
+                    .background(NightPalette.DeepSurface)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                HapticIntensity.entries.forEach { level ->
+                    val selected = intensity == level
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(
+                                if (selected) NightPalette.CandleAmber.copy(alpha = 0.22f)
+                                else Color.Transparent
+                            )
+                            .clickable {
+                                intensity = level
+                                haptics.playWarmHeartbeat(level)
+                            }
+                            .padding(horizontal = 16.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            text = "震感·${level.label}",
+                            color = if (selected) NightPalette.CandleAmber else NightPalette.MutedAsh,
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                        )
+                    }
+                }
+            }
         }
 
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            LivingFlameCanvas(warmth = flameWarmth, size = 196.dp)
-            Spacer(modifier = Modifier.height(12.dp))
+            LivingFlameCanvas(warmth = flameWarmth, size = 204.dp)
+            Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = "${secondsLeft} 秒",
+                text = "${secondsLeft}s",
                 color = NightPalette.WarmLinen,
-                fontSize = 36.sp,
-                fontWeight = FontWeight.Light
+                fontSize = 44.sp,
+                fontWeight = FontWeight.ExtraLight
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = completedMessage ?: phaseText,
-                color = if (completedMessage != null) NightPalette.CalmSage else NightPalette.WarmLinen.copy(alpha = 0.85f),
+                color = if (completedMessage != null) NightPalette.CalmSage else NightPalette.MutedAsh,
                 fontSize = 14.sp,
                 textAlign = TextAlign.Center,
                 lineHeight = 21.sp
@@ -173,26 +192,20 @@ fun BreathingScreen(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Duration selector when idle
             if (!isRunning) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     listOf(60, 90, 180).forEach { sec ->
                         val selected = durationSeconds == sec
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(100.dp))
                                 .background(
                                     if (selected) NightPalette.CandleAmber.copy(alpha = 0.2f)
                                     else NightPalette.DeepSurface
-                                )
-                                .border(
-                                    1.dp,
-                                    if (selected) NightPalette.CandleAmber else NightPalette.SubtleBorder,
-                                    RoundedCornerShape(12.dp)
                                 )
                                 .clickable {
                                     durationSeconds = sec
@@ -203,7 +216,7 @@ fun BreathingScreen(
                         ) {
                             Text(
                                 text = "${sec} 秒",
-                                color = if (selected) NightPalette.CandleAmber else NightPalette.WarmLinen,
+                                color = if (selected) NightPalette.CandleAmber else NightPalette.MutedAsh,
                                 fontSize = 13.sp
                             )
                         }
@@ -226,7 +239,7 @@ fun BreathingScreen(
                     containerColor = NightPalette.CandleAmber,
                     contentColor = Color(0xFF1A1208)
                 ),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(100.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(54.dp)
@@ -243,21 +256,21 @@ fun BreathingScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedButton(
-                    onClick = { haptics.playWarmHeartbeat() },
-                    shape = RoundedCornerShape(14.dp),
+                    onClick = { haptics.playWarmHeartbeat(intensity) },
+                    shape = RoundedCornerShape(100.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("试一下心跳微震", color = NightPalette.WarmLinen, fontSize = 12.sp)
+                    Text("试心跳微震", color = NightPalette.WarmLinen, fontSize = 12.sp)
                 }
                 OutlinedButton(
                     onClick = {
                         if (!isRunning) isRunning = true
                         pureBlackDormMode = true
                     },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(100.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("纯黑宿舍闭眼模式", color = NightPalette.CandleAmber, fontSize = 12.sp)
+                    Text("纯黑宿舍模式", color = NightPalette.CandleAmber, fontSize = 12.sp)
                 }
             }
         }

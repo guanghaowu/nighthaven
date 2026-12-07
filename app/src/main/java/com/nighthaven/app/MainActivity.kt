@@ -10,11 +10,21 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Air
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,6 +36,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -43,11 +55,11 @@ import com.nighthaven.app.ui.screens.HomeScreen
 import com.nighthaven.app.ui.theme.NightHavenTheme
 import com.nighthaven.app.ui.theme.NightPalette
 
-private enum class MainTab(val label: String) {
-    HOME("守夜"),
-    BREATHING("触觉呼吸"),
-    CARDS("微卡片"),
-    GUARD("护栏")
+private enum class MainTab(val label: String, val icon: ImageVector) {
+    HOME("守夜", Icons.Rounded.LocalFireDepartment),
+    BREATHING("触觉", Icons.Rounded.Air),
+    CARDS("微卡片", Icons.Rounded.AutoStories),
+    GUARD("护栏", Icons.Rounded.Shield)
 }
 
 class MainActivity : ComponentActivity() {
@@ -115,28 +127,51 @@ private fun NightHavenRoot(
     Scaffold(
         containerColor = NightPalette.ObsidianBg,
         bottomBar = {
-            Row(
+            // Floating calm capsule nav bar (no harsh flat footer)
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(NightPalette.DeepSurface)
+                    .background(NightPalette.ObsidianBg)
                     .navigationBarsPadding()
-                    .padding(vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly
+                    .padding(horizontal = 20.dp, vertical = 10.dp)
             ) {
-                MainTab.entries.forEach { tab ->
-                    val selected = currentTab == tab
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .clickable { currentTab = tab }
-                            .padding(horizontal = 16.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = tab.label,
-                            color = if (selected) NightPalette.CandleAmber else NightPalette.MutedAsh,
-                            fontSize = 13.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                        )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(100.dp))
+                        .background(NightPalette.DeepSurface)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    MainTab.entries.forEach { tab ->
+                        val selected = currentTab == tab
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(100.dp))
+                                .background(
+                                    if (selected) NightPalette.CandleAmber.copy(alpha = 0.16f)
+                                    else NightPalette.DeepSurface
+                                )
+                                .clickable { currentTab = tab }
+                                .padding(vertical = 8.dp)
+                        ) {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = tab.label,
+                                tint = if (selected) NightPalette.CandleAmber else NightPalette.MutedAsh,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = tab.label,
+                                color = if (selected) NightPalette.CandleAmber else NightPalette.MutedAsh,
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                            )
+                        }
                     }
                 }
             }

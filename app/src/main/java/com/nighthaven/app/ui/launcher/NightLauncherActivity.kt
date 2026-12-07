@@ -101,6 +101,25 @@ private fun NightLauncherScreen() {
             .padding(horizontal = 24.dp, vertical = 22.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        val isDefaultLauncher = HyperOsSurvivalHelper.isNightLauncherDefaultHome(context)
+        if (!isDefaultLauncher) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(NightPalette.CandleAmber.copy(alpha = 0.15f))
+                    .clickable { HyperOsSurvivalHelper.openDefaultHomeSettings(context) }
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                Text(
+                    text = "当前为预览模式 · 点此将「栖夜·深夜桌面」设为默认桌面，解锁后就会自动直达这里 →",
+                    color = NightPalette.CandleAmber,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+        }
         Text(
             text = "栖夜 · 深夜极简桌面",
             color = NightPalette.CandleAmber.copy(alpha = 0.8f),

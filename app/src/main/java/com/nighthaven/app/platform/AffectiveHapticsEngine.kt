@@ -6,12 +6,17 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 
+enum class HapticIntensity(val label: String, val scale: Float) {
+    GENTLE("轻柔", 0.72f),
+    BALANCED("适中", 1.0f),
+    DEEP("沉稳", 1.25f)
+}
+
 /**
- * Affective Haptics engine tuned for Redmi K70E's X-axis linear motor.
- * Delivers 100% silent, eyes-closed physiological soothing via gentle amplitude ramps:
- * - Inhale swell (4s smooth ramp up)
- * - Exhale fade (6s smooth ramp down)
- * - Heartbeat / warm grounding pulse ("you are safe right here")
+ * Affective Haptics engine tuned specifically for Redmi K70E's X-axis linear motor.
+ * Uses sustained, deeper amplitude envelopes (65..225) so it feels like a warm,
+ * unmistakable breathing wave in the palm rather than a faint tickle—while staying
+ * completely silent in a shared dorm room.
  */
 class AffectiveHapticsEngine(context: Context) {
 
@@ -25,61 +30,79 @@ class AffectiveHapticsEngine(context: Context) {
 
     fun hasAmplitudeControl(): Boolean = vibrator?.hasAmplitudeControl() == true
 
+    private fun scaled(base: Int, intensity: HapticIntensity): Int =
+        (base * intensity.scale).toInt().coerceIn(30, 255)
+
     /**
-     * Gentle 4-second inhale swell: ultra-soft micro-pulses ramping from barely perceptible to warm peak.
+     * 4-second smooth inhale swell: continuous rising wave that clearly fills the palm.
      */
-    fun playInhaleWave() {
+    fun playInhaleWave(intensity: HapticIntensity = HapticIntensity.BALANCED) {
         val v = vibrator ?: return
         if (!v.hasVibrator()) return
         runCatching {
             if (v.hasAmplitudeControl()) {
-                val timings = longArrayOf(
-                    0, 260, 140, 280, 120, 300, 100, 320, 90, 340, 80, 360, 70, 380, 60, 400
-                )
+                val timings = longArrayOf(0, 420, 60, 480, 50, 520, 40, 580, 35, 620, 30, 680, 25, 460)
                 val amplitudes = intArrayOf(
-                    0, 16, 0, 24, 0, 34, 0, 46, 0, 58, 0, 70, 0, 82, 0, 90
+                    0,
+                    scaled(65, intensity), 0,
+                    scaled(95, intensity), 0,
+                    scaled(125, intensity), 0,
+                    scaled(155, intensity), 0,
+                    scaled(185, intensity), 0,
+                    scaled(210, intensity), 0,
+                    scaled(225, intensity)
                 )
                 v.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))
             } else {
-                v.vibrate(VibrationEffect.createOneShot(180, VibrationEffect.DEFAULT_AMPLITUDE))
+                v.vibrate(VibrationEffect.createOneShot(320, VibrationEffect.DEFAULT_AMPLITUDE))
             }
         }
     }
 
     /**
-     * Slow 6-second exhale release: softly tapers down to stillness, cueing parasympathetic relaxation.
+     * 6-second slow exhale release: warm peak tapering smoothly into quiet stillness.
      */
-    fun playExhaleWave() {
+    fun playExhaleWave(intensity: HapticIntensity = HapticIntensity.BALANCED) {
         val v = vibrator ?: return
         if (!v.hasVibrator()) return
         runCatching {
             if (v.hasAmplitudeControl()) {
-                val timings = longArrayOf(
-                    0, 380, 120, 380, 150, 360, 180, 340, 220, 300, 260, 260, 300, 220
-                )
+                val timings = longArrayOf(0, 650, 70, 650, 90, 620, 120, 600, 160, 580, 220, 560, 280, 500)
                 val amplitudes = intArrayOf(
-                    0, 78, 0, 64, 0, 50, 0, 38, 0, 28, 0, 18, 0, 12
+                    0,
+                    scaled(205, intensity), 0,
+                    scaled(175, intensity), 0,
+                    scaled(145, intensity), 0,
+                    scaled(115, intensity), 0,
+                    scaled(90, intensity), 0,
+                    scaled(68, intensity), 0,
+                    scaled(45, intensity)
                 )
                 v.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))
             } else {
-                v.vibrate(VibrationEffect.createOneShot(120, VibrationEffect.DEFAULT_AMPLITUDE))
+                v.vibrate(VibrationEffect.createOneShot(220, VibrationEffect.DEFAULT_AMPLITUDE))
             }
         }
     }
 
     /**
-     * Soft "lub-dub" mammalian heartbeat pulse for instant emotional grounding in a quiet dorm.
+     * Clear, warm double-thump heartbeat ("lub-dub") for immediate palm grounding.
      */
-    fun playWarmHeartbeat() {
+    fun playWarmHeartbeat(intensity: HapticIntensity = HapticIntensity.BALANCED) {
         val v = vibrator ?: return
         if (!v.hasVibrator()) return
         runCatching {
             if (v.hasAmplitudeControl()) {
-                val timings = longArrayOf(0, 65, 110, 85)
-                val amplitudes = intArrayOf(0, 55, 0, 38)
+                val timings = longArrayOf(0, 110, 120, 145)
+                val amplitudes = intArrayOf(
+                    0,
+                    scaled(185, intensity),
+                    0,
+                    scaled(140, intensity)
+                )
                 v.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))
             } else {
-                v.vibrate(VibrationEffect.createOneShot(60, VibrationEffect.DEFAULT_AMPLITUDE))
+                v.vibrate(VibrationEffect.createOneShot(110, VibrationEffect.DEFAULT_AMPLITUDE))
             }
         }
     }
