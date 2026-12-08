@@ -1,0 +1,37 @@
+name: Android CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.12.1'
+
+      - name: Run Domain Unit Tests
+        run: gradle testDebugUnitTest --no-daemon --console=plain
+
+      - name: Build R8 Shrunk Release APK
+        run: gradle assembleRelease --no-daemon --console=plain
+
+      - name: Upload Release APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NightHaven-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
