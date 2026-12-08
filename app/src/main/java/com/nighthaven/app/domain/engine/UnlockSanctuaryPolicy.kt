@@ -16,4 +16,22 @@ object UnlockSanctuaryPolicy {
             UnlockSanctuaryMode.ALWAYS_ON -> true
         }
     }
+
+    /**
+     * When Ultra-Minimalist Sanctuary Lock is active (or Unlock Mode is ALWAYS_ON / NIGHT_ONLY in window),
+     * swiping Home to Xiaomi's com.miui.home redirects right back into NightHaven's minimalist desk,
+     * mimicking HyperOS Ultra Battery Saver while keeping Full-Screen Gestures 100% intact!
+     */
+    fun shouldRedirectHomeToSanctuary(
+        sanctuaryLockActive: Boolean,
+        mode: UnlockSanctuaryMode,
+        isNightWindow: Boolean
+    ): Boolean {
+        if (sanctuaryLockActive) return true
+        return when (mode) {
+            UnlockSanctuaryMode.ALWAYS_ON -> true
+            UnlockSanctuaryMode.NIGHT_ONLY -> isNightWindow
+            UnlockSanctuaryMode.OFF -> false
+        }
+    }
 }

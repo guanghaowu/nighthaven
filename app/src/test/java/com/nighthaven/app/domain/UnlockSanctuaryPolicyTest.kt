@@ -19,4 +19,13 @@ class UnlockSanctuaryPolicyTest {
         assertTrue(UnlockSanctuaryPolicy.shouldLaunchOnUnlock(UnlockSanctuaryMode.ALWAYS_ON, true))
         assertTrue(UnlockSanctuaryPolicy.shouldLaunchOnUnlock(UnlockSanctuaryMode.ALWAYS_ON, false))
     }
+
+    @Test
+    fun homeRedirectPolicy_locksToSanctuaryWhenActiveOrScheduled() {
+        assertTrue(UnlockSanctuaryPolicy.shouldRedirectHomeToSanctuary(true, UnlockSanctuaryMode.OFF, false))
+        assertTrue(UnlockSanctuaryPolicy.shouldRedirectHomeToSanctuary(false, UnlockSanctuaryMode.ALWAYS_ON, false))
+        assertTrue(UnlockSanctuaryPolicy.shouldRedirectHomeToSanctuary(false, UnlockSanctuaryMode.NIGHT_ONLY, true))
+        assertFalse(UnlockSanctuaryPolicy.shouldRedirectHomeToSanctuary(false, UnlockSanctuaryMode.NIGHT_ONLY, false))
+        assertFalse(UnlockSanctuaryPolicy.shouldRedirectHomeToSanctuary(false, UnlockSanctuaryMode.OFF, true))
+    }
 }

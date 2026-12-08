@@ -102,6 +102,7 @@ data class GuardSettings(
     val nightWindow: NightWindow = NightWindow(),
     val hapticsEnabled: Boolean = true,
     val unlockSanctuaryMode: UnlockSanctuaryMode = UnlockSanctuaryMode.NIGHT_ONLY,
+    val sanctuaryLockActive: Boolean = false,
     val monitoredPackages: Set<String> = DEFAULT_MONITORED_PACKAGES,
     val pinnedUtilityPackages: Set<String> = DEFAULT_UTILITY_PACKAGES,
     val keepAliveNotification: Boolean = true,

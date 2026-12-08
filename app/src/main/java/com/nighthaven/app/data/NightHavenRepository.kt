@@ -225,6 +225,7 @@ object NightHavenRepository {
                 put("endMinute", s.nightWindow.endMinute)
                 put("hapticsEnabled", s.hapticsEnabled)
                 put("unlockSanctuaryMode", s.unlockSanctuaryMode.name)
+                put("sanctuaryLockActive", s.sanctuaryLockActive)
                 put("keepAliveNotification", s.keepAliveNotification)
                 put("hyperOsRecentsLockedConfirmed", s.hyperOsRecentsLockedConfirmed)
                 put("monitoredPackages", JSONArray(s.monitoredPackages.toList()))
@@ -273,6 +274,7 @@ object NightHavenRepository {
                 unlockSanctuaryMode = UnlockSanctuaryMode.entries.firstOrNull {
                     it.name == sj.optString("unlockSanctuaryMode", "")
                 } ?: UnlockSanctuaryMode.NIGHT_ONLY,
+                sanctuaryLockActive = sj.optBoolean("sanctuaryLockActive", false),
                 monitoredPackages = sj.optJSONArray("monitoredPackages")?.toStringSet()
                     ?: GuardSettings.DEFAULT_MONITORED_PACKAGES,
                 pinnedUtilityPackages = sj.optJSONArray("pinnedUtilityPackages")?.toStringSet()

@@ -3,14 +3,19 @@ package com.nighthaven.app.ui.launcher
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,12 +40,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nighthaven.app.MainActivity
 import com.nighthaven.app.data.NightHavenRepository
+import com.nighthaven.app.domain.model.UnlockSanctuaryMode
+import com.nighthaven.app.platform.AffectiveHapticsEngine
+import com.nighthaven.app.platform.HapticIntensity
 import com.nighthaven.app.ui.components.LivingFlameCanvas
 import com.nighthaven.app.ui.theme.NightHavenTheme
 import com.nighthaven.app.ui.theme.NightPalette
@@ -49,17 +59,41 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
 /**
- * Minimalist Night Sanctuary screen.
- * Auto-opens on screen unlock (when enabled in OFF / NIGHT_ONLY / ALWAYS_ON)
- * while preserving Xiaomi HyperOS's native Full-Screen Gestures 100%.
+ * Ultra-Minimalist Sanctuary (Xiaomi Ultra Battery Saver feel + 100% Full-Screen Gestures intact!).
+ * - Edge-swipe Back is completely trapped by BackHandler (never drops you to distracting desktop).
+ * - Bottom-swipe Home (com.miui.home) is intercepted by AccessibilityService and bounces right back here.
+ * - Safe deliberate escape hatch: Hold "长按退出极简模式" for 1.5s to cleanly unlock and return to Xiaomi Home.
  */
 class NightLauncherActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         NightHavenRepository.init(this)
+        // Engage sanctuary lock when entering so Back + Home keep you safely inside
+        NightHavenRepository.updateSettings { it.copy(sanctuaryLockActive = true) }
+
         setContent {
             NightHavenTheme {
-                NightSanctuaryScreen(onExitToXiaomiHome = { finish() })
+                NightSanctuaryScreen(
+                    onConfirmedExitToXiaomiHome = {
+                        NightHavenRepository.updateSettings { s ->
+                            val nextMode = if (s.unlockSanctuaryMode == UnlockSanctuaryMode.ALWAYS_ON) {
+                                UnlockSanctuaryMode.NIGHT_ONLY
+                            } else {
+                                s.unlockSanctuaryMode
+                            }
+                            s.copy(
+                                sanctuaryLockActive = false,
+                                unlockSanctuaryMode = nextMode
+                            )
+                        }
+                        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                            addCategory(Intent.CATEGORY_HOME)
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                        }
+                        runCatching { startActivity(homeIntent) }
+                        finish()
+                    }
+                )
             }
         }
     }
@@ -68,10 +102,37 @@ class NightLauncherActivity : ComponentActivity() {
 private data class UtilityAppEntry(val packageName: String, val label: String)
 
 @Composable
-private fun NightSanctuaryScreen(onExitToXiaomiHome: () -> Unit) {
+private fun NightSanctuaryScreen(onConfirmedExitToXiaomiHome: () -> Unit) {
     val context = LocalContext.current
+    val haptics = remember { AffectiveHapticsEngine(context) }
     val state by NightHavenRepository.state.collectAsState()
     var timeText by remember { mutableStateOf(LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))) }
+    var lockHint by remember { mutableStateOf("极限极简模式已锁定 · 滑动返回不会退出") }
+    var isHoldingExit by remember { mutableStateOf(false) }
+
+    // Trap ALL Back swipes / Back presses so you stay inside the calm minimalist world!
+    BackHandler(enabled = true) {
+        if (state.settings.hapticsEnabled) {
+            haptics.playWarmHeartbeat(HapticIntensity.GENTLE)
+        }
+        lockHint = "已锁定在极简桌面 · 如需退出请长按右下角 1.5 秒"
+    }
+
+    // Hold-to-exit 1.5s deliberate safety hatch
+    LaunchedEffect(isHoldingExit) {
+        if (!isHoldingExit) return@LaunchedEffect
+        delay(1500L)
+        if (isHoldingExit) {
+            if (state.settings.hapticsEnabled) haptics.playWarmHeartbeat(HapticIntensity.DEEP)
+            onConfirmedExitToXiaomiHome()
+        }
+    }
+
+    val exitProgress by animateFloatAsState(
+        targetValue = if (isHoldingExit) 1f else 0f,
+        animationSpec = tween(durationMillis = if (isHoldingExit) 1500 else 200),
+        label = "exit_hold_progress"
+    )
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -101,21 +162,22 @@ private fun NightSanctuaryScreen(onExitToXiaomiHome: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = "栖夜 · 极简沉浸桌面（全面屏手势模式）",
-            color = NightPalette.CandleAmber.copy(alpha = 0.8f),
+            text = "栖夜 · 极限极简桌面（全面屏手势完整保留）",
+            color = NightPalette.CandleAmber.copy(alpha = 0.85f),
             fontSize = 12.sp
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = timeText,
             color = NightPalette.WarmLinen,
-            fontSize = 52.sp,
+            fontSize = 54.sp,
             fontWeight = FontWeight.ExtraLight
         )
         Text(
-            text = "解锁直达：${state.settings.unlockSanctuaryMode.label} · 娱乐流已隐藏",
+            text = lockHint,
             color = NightPalette.MutedAsh,
-            fontSize = 12.sp
+            fontSize = 12.sp,
+            textAlign = TextAlign.Center
         )
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -150,7 +212,7 @@ private fun NightSanctuaryScreen(onExitToXiaomiHome: () -> Unit) {
 
         Spacer(modifier = Modifier.height(18.dp))
         Text(
-            text = "我的极简白名单工具（在护栏页可自由增删）",
+            text = "白名单工具（用完上滑回桌面也会自动回到这里）",
             color = NightPalette.MutedAsh,
             fontSize = 12.sp,
             modifier = Modifier.fillMaxWidth()
@@ -185,10 +247,11 @@ private fun NightSanctuaryScreen(onExitToXiaomiHome: () -> Unit) {
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             OutlinedButton(
                 onClick = {
@@ -198,16 +261,46 @@ private fun NightSanctuaryScreen(onExitToXiaomiHome: () -> Unit) {
                     context.startActivity(intent)
                 },
                 shape = RoundedCornerShape(100.dp),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .height(46.dp)
             ) {
                 Text("进入栖夜主页", color = NightPalette.WarmLinen, fontSize = 13.sp)
             }
-            OutlinedButton(
-                onClick = onExitToXiaomiHome,
-                shape = RoundedCornerShape(100.dp),
-                modifier = Modifier.weight(1f)
+
+            // Deliberate 1.5s Hold-to-Exit button with amber fill bar
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(46.dp)
+                    .clip(RoundedCornerShape(100.dp))
+                    .background(NightPalette.DeepSurface)
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onPress = {
+                                isHoldingExit = true
+                                tryAwaitRelease()
+                                isHoldingExit = false
+                            }
+                        )
+                    },
+                contentAlignment = Alignment.Center
             ) {
-                Text("返回小米桌面", color = NightPalette.MutedAsh, fontSize = 13.sp)
+                if (exitProgress > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(exitProgress)
+                            .align(Alignment.CenterStart)
+                            .background(NightPalette.CandleAmber.copy(alpha = 0.35f))
+                    )
+                }
+                Text(
+                    text = if (isHoldingExit) "松手取消 · 保持按住…" else "长按退出极简",
+                    color = if (isHoldingExit) NightPalette.CandleAmber else NightPalette.MutedAsh,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
             }
         }
     }

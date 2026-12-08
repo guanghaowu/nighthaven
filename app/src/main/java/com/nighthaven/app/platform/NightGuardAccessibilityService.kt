@@ -1,11 +1,14 @@
 package com.nighthaven.app.platform
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
 import com.nighthaven.app.data.NightHavenRepository
+import com.nighthaven.app.domain.engine.UnlockSanctuaryPolicy
+import com.nighthaven.app.ui.launcher.NightLauncherActivity
 import com.nighthaven.app.ui.overlay.NightOverlayController
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -26,6 +29,9 @@ class NightGuardAccessibilityService : AccessibilityService() {
 
         @Volatile
         private var ignoreUntilMs: Long = 0L
+
+        @Volatile
+        private var lastSanctuaryRedirectMs: Long = 0L
 
         private val mainHandler = Handler(Looper.getMainLooper())
         private val expiryRunnables = ConcurrentHashMap<String, Runnable>()
@@ -102,6 +108,30 @@ class NightGuardAccessibilityService : AccessibilityService() {
         currentForegroundPackage = activePkg
 
         val state = NightHavenRepository.state.value
+
+        // Ultra-Minimalist Sanctuary Lock (Xiaomi Ultra Battery Saver feel + Full-Screen Gestures intact):
+        // When user swipes up Home to com.miui.home while Sanctuary Lock is active, bounce right back
+        // into NightLauncherActivity so distracting apps stay completely invisible!
+        if (activePkg == "com.miui.home") {
+            val shouldRedirect = UnlockSanctuaryPolicy.shouldRedirectHomeToSanctuary(
+                sanctuaryLockActive = state.settings.sanctuaryLockActive,
+                mode = state.settings.unlockSanctuaryMode,
+                isNightWindow = NightHavenRepository.isNightWindowNow()
+            )
+            if (shouldRedirect && now - lastSanctuaryRedirectMs > 600L) {
+                lastSanctuaryRedirectMs = now
+                val intent = Intent(this, NightLauncherActivity::class.java).apply {
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    )
+                }
+                runCatching { startActivity(intent) }
+            }
+            return
+        }
+
         if (!state.settings.guardEnabled) return
         if (activePkg !in state.settings.monitoredPackages) return
         if (NightHavenRepository.isInGracePeriod(activePkg)) return
@@ -138,8 +168,7 @@ class NightGuardAccessibilityService : AccessibilityService() {
         return pkg == packageName ||
             pkg == "com.android.systemui" ||
             pkg.contains("inputmethod") ||
-            pkg.contains("keyboard") ||
-            pkg == "com.miui.home"
+            pkg.contains("keyboard")
     }
 
     private fun resolveAppLabel(pkg: String): String {
