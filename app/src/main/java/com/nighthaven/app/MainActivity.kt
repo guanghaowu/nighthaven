@@ -58,6 +58,7 @@ import com.nighthaven.app.data.NightHavenRepository
 import com.nighthaven.app.domain.model.EmotionTag
 import com.nighthaven.app.platform.HyperOsSurvivalHelper
 import com.nighthaven.app.platform.NightKeepAliveService
+import com.nighthaven.app.ui.components.OnboardingDialog
 import com.nighthaven.app.ui.screens.BreathingScreen
 import com.nighthaven.app.ui.screens.CardsScreen
 import com.nighthaven.app.ui.screens.GuardSetupScreen
@@ -159,6 +160,19 @@ private fun NightHavenRoot(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val showOnboarding = !state.settings.hasCompletedOnboarding && state.recentEvents.isEmpty()
+    if (showOnboarding) {
+        OnboardingDialog(
+            onCompleteGoGuard = {
+                NightHavenRepository.updateSettings { it.copy(hasCompletedOnboarding = true) }
+                smoothNavigateTo(MainTab.GUARD)
+            },
+            onCompleteStayHome = {
+                NightHavenRepository.updateSettings { it.copy(hasCompletedOnboarding = true) }
+            }
+        )
     }
 
     Scaffold(

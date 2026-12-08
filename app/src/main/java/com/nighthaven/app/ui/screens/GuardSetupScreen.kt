@@ -438,6 +438,25 @@ fun GuardSetupScreen(
                 }
             }
         }
+
+        // Open-Source Trust & Ethical Support Card
+        SectionCard(title = "开源透明与隐私自证 · 栖夜 v1.0.0-beta1") {
+            Text(
+                text = "✓ 未申请 INTERNET 联网权限（系统底层物理断网）\n" +
+                    "✓ 无障碍仅识别应用包名，已关闭屏幕文字读取\n" +
+                    "✓ 永久无广告、不贩卖焦虑、代码开源可审计",
+                color = NightPalette.CalmSage,
+                fontSize = 12.sp,
+                lineHeight = 19.sp
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "由 20 岁独立开发者从真实深夜自救出发打造。如果栖夜帮你守住了几个本会被算法吞掉的夜晚，欢迎在开源社区分享给同样需要的同路人。",
+                color = NightPalette.MutedAsh,
+                fontSize = 12.sp,
+                lineHeight = 18.sp
+            )
+        }
     }
 }
 

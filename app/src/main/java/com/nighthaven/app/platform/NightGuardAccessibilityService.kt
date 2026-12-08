@@ -32,6 +32,20 @@ class NightGuardAccessibilityService : AccessibilityService() {
         @Volatile
         private var lastSanctuaryRedirectMs: Long = 0L
 
+        @Volatile
+        private var cachedHomePackage: String? = null
+
+        private val KNOWN_OEM_LAUNCHERS = setOf(
+            "com.miui.home",                        // Xiaomi / Redmi HyperOS & MIUI
+            "com.huawei.android.launcher",          // Huawei HarmonyOS / EMUI
+            "com.hihonor.android.launcher",         // Honor MagicOS
+            "com.oppo.launcher",                    // OPPO / OnePlus ColorOS
+            "com.android.launcher",                 // OPPO / Realme / AOSP
+            "com.bbk.launcher2",                    // vivo / iQOO OriginOS
+            "com.sec.android.app.launcher",         // Samsung OneUI
+            "com.google.android.apps.nexuslauncher" // Google Pixel
+        )
+
         private val mainHandler = Handler(Looper.getMainLooper())
         private val expiryRunnables = ConcurrentHashMap<String, Runnable>()
 
@@ -123,10 +137,13 @@ class NightGuardAccessibilityService : AccessibilityService() {
 
         val state = NightHavenRepository.state.value
 
-        // Ultra-Minimalist Sanctuary Lock (Xiaomi Ultra Battery Saver feel + Full-Screen Gestures intact):
-        // When user swipes Home to com.miui.home while Sanctuary Lock is active, show the Sanctuary
-        // instantly in TYPE_APPLICATION_OVERLAY (bypassing ActivityTaskManager / transient-hide / BAL).
-        if (activePkg == "com.miui.home") {
+        // Cross-brand Ultra-Minimalist Sanctuary Lock (Xiaomi, Huawei, Honor, OPPO, vivo, Samsung, Pixel):
+        // Dynamically matches the device's system HOME launcher so Full-Screen Gestures stay 100% intact.
+        val systemHomePkg = cachedHomePackage ?: HyperOsSurvivalHelper.resolveSystemHomePackage(this)
+            ?.also { cachedHomePackage = it }
+        val isHomeLauncher = activePkg == systemHomePkg || activePkg in KNOWN_OEM_LAUNCHERS
+
+        if (isHomeLauncher) {
             val shouldRedirect = UnlockSanctuaryPolicy.shouldRedirectHomeToSanctuary(
                 sanctuaryLockActive = state.settings.sanctuaryLockActive,
                 mode = state.settings.unlockSanctuaryMode,
