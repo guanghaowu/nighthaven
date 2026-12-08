@@ -16,8 +16,8 @@ import com.nighthaven.app.MainActivity
 import com.nighthaven.app.R
 import com.nighthaven.app.data.NightHavenRepository
 import com.nighthaven.app.domain.engine.UnlockSanctuaryPolicy
-import com.nighthaven.app.ui.launcher.NightLauncherActivity
 import com.nighthaven.app.ui.overlay.NightOverlayController
+import com.nighthaven.app.ui.overlay.NightSanctuaryOverlayController
 
 class NightKeepAliveService : Service() {
 
@@ -60,16 +60,9 @@ class NightKeepAliveService : Service() {
                 isNightWindow = NightHavenRepository.isNightWindowNow()
             )
             if (!shouldOpen) return
-            if (NightOverlayController.isShowing()) return
+            if (NightOverlayController.isShowing() || NightSanctuaryOverlayController.isShowing()) return
 
-            val launchIntent = Intent(context, NightLauncherActivity::class.java).apply {
-                addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                        Intent.FLAG_ACTIVITY_CLEAR_TOP
-                )
-            }
-            runCatching { context.startActivity(launchIntent) }
+            NightSanctuaryOverlayController.show(context)
         }
     }
 

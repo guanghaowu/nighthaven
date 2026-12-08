@@ -1,6 +1,5 @@
 package com.nighthaven.app.ui.screens
 
-import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,8 +45,8 @@ import com.nighthaven.app.platform.HyperOsSurvivalHelper
 import com.nighthaven.app.platform.InstalledAppInfo
 import com.nighthaven.app.platform.InstalledAppsHelper
 import com.nighthaven.app.ui.components.AppPickerDialog
-import com.nighthaven.app.ui.launcher.NightLauncherActivity
 import com.nighthaven.app.ui.overlay.NightOverlayController
+import com.nighthaven.app.ui.overlay.NightSanctuaryOverlayController
 import com.nighthaven.app.ui.theme.NightPalette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -257,7 +256,7 @@ fun GuardSetupScreen(
                 }
                 OutlinedButton(
                     onClick = {
-                        context.startActivity(Intent(context, NightLauncherActivity::class.java))
+                        NightSanctuaryOverlayController.show(context)
                     },
                     shape = RoundedCornerShape(100.dp),
                     modifier = Modifier.weight(1f)

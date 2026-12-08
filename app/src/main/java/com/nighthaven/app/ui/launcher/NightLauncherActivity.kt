@@ -2,11 +2,15 @@ package com.nighthaven.app.ui.launcher
 
 import android.content.Intent
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -33,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -40,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +58,7 @@ import com.nighthaven.app.domain.model.UnlockSanctuaryMode
 import com.nighthaven.app.platform.AffectiveHapticsEngine
 import com.nighthaven.app.platform.HapticIntensity
 import com.nighthaven.app.ui.components.LivingFlameCanvas
+import com.nighthaven.app.ui.overlay.NightSanctuaryOverlayController
 import com.nighthaven.app.ui.theme.NightHavenTheme
 import com.nighthaven.app.ui.theme.NightPalette
 import kotlinx.coroutines.delay
@@ -59,22 +66,62 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
 /**
- * Ultra-Minimalist Sanctuary (Xiaomi Ultra Battery Saver feel + 100% Full-Screen Gestures intact!).
- * - Edge-swipe Back is completely trapped by BackHandler (never drops you to distracting desktop).
- * - Bottom-swipe Home (com.miui.home) is intercepted by AccessibilityService and bounces right back here.
- * - Safe deliberate escape hatch: Hold "长按退出极简模式" for 1.5s to cleanly unlock and return to Xiaomi Home.
+ * Thin trampoline & fallback host for the Ultra-Minimalist Sanctuary.
+ *
+ * When overlay permission is granted (the standard HyperOS setup), immediately delegates
+ * to NightSanctuaryOverlayController (TYPE_APPLICATION_OVERLAY) and finishes with zero
+ * Activity transition so Xiaomi Full-Screen Gestures stay 100% native with zero black screen.
  */
 class NightLauncherActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         NightHavenRepository.init(this)
-        // Engage sanctuary lock when entering so Back + Home keep you safely inside
+
+        if (Settings.canDrawOverlays(this)) {
+            NightSanctuaryOverlayController.show(this, fallbackToActivity = false)
+            finish()
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+            return
+        }
+
         NightHavenRepository.updateSettings { it.copy(sanctuaryLockActive = true) }
 
         setContent {
             NightHavenTheme {
-                NightSanctuaryScreen(
-                    onConfirmedExitToXiaomiHome = {
+                var backPressPulse by remember { mutableIntStateOf(0) }
+                var visible by remember { mutableStateOf(false) }
+
+                LaunchedEffect(Unit) { visible = true }
+
+                BackHandler(enabled = true) {
+                    backPressPulse += 1
+                }
+
+                NightSanctuaryContent(
+                    visible = visible,
+                    backPressPulse = backPressPulse,
+                    onOpenBreathing = {
+                        val intent = Intent(this@NightLauncherActivity, MainActivity::class.java).apply {
+                            putExtra("open_tab", "breathing")
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        }
+                        runCatching { startActivity(intent) }
+                        finish()
+                    },
+                    onOpenMainHome = {
+                        val intent = Intent(this@NightLauncherActivity, MainActivity::class.java).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        }
+                        runCatching { startActivity(intent) }
+                        finish()
+                    },
+                    onLaunchUtilityApp = { pkg ->
+                        packageManager.getLaunchIntentForPackage(pkg)?.let {
+                            runCatching { startActivity(it) }
+                        }
+                    },
+                    onConfirmedExit = {
                         NightHavenRepository.updateSettings { s ->
                             val nextMode = if (s.unlockSanctuaryMode == UnlockSanctuaryMode.ALWAYS_ON) {
                                 UnlockSanctuaryMode.NIGHT_ONLY
@@ -86,11 +133,6 @@ class NightLauncherActivity : ComponentActivity() {
                                 unlockSanctuaryMode = nextMode
                             )
                         }
-                        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
-                            addCategory(Intent.CATEGORY_HOME)
-                            flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                        }
-                        runCatching { startActivity(homeIntent) }
                         finish()
                     }
                 )
@@ -102,20 +144,48 @@ class NightLauncherActivity : ComponentActivity() {
 private data class UtilityAppEntry(val packageName: String, val label: String)
 
 @Composable
-private fun NightSanctuaryScreen(onConfirmedExitToXiaomiHome: () -> Unit) {
+fun NightSanctuaryContent(
+    visible: Boolean = true,
+    backPressPulse: Int = 0,
+    onOpenBreathing: () -> Unit,
+    onOpenMainHome: () -> Unit,
+    onLaunchUtilityApp: (String) -> Unit,
+    onConfirmedExit: () -> Unit
+) {
     val context = LocalContext.current
     val haptics = remember { AffectiveHapticsEngine(context) }
     val state by NightHavenRepository.state.collectAsState()
     var timeText by remember { mutableStateOf(LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))) }
-    var lockHint by remember { mutableStateOf("极限极简模式已锁定 · 滑动返回不会退出") }
+    var showBackLockBanner by remember { mutableStateOf(false) }
     var isHoldingExit by remember { mutableStateOf(false) }
 
-    // Trap ALL Back swipes / Back presses so you stay inside the calm minimalist world!
-    BackHandler(enabled = true) {
+    // Smooth calm entrance (240ms) and exit (220ms) — never abruptly teleporting
+    val containerAlpha by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = if (visible) 240 else 220,
+            easing = FastOutSlowInEasing
+        ),
+        label = "sanctuary_alpha"
+    )
+    val contentScale by animateFloatAsState(
+        targetValue = if (visible) 1f else 0.96f,
+        animationSpec = tween(
+            durationMillis = if (visible) 240 else 220,
+            easing = FastOutSlowInEasing
+        ),
+        label = "sanctuary_scale"
+    )
+
+    // Clear, calm visual & haptic feedback whenever Back swipe/press is trapped
+    LaunchedEffect(backPressPulse) {
+        if (backPressPulse <= 0) return@LaunchedEffect
         if (state.settings.hapticsEnabled) {
             haptics.playWarmHeartbeat(HapticIntensity.GENTLE)
         }
-        lockHint = "已锁定在极简桌面 · 如需退出请长按右下角 1.5 秒"
+        showBackLockBanner = true
+        delay(2600L)
+        showBackLockBanner = false
     }
 
     // Hold-to-exit 1.5s deliberate safety hatch
@@ -124,7 +194,7 @@ private fun NightSanctuaryScreen(onConfirmedExitToXiaomiHome: () -> Unit) {
         delay(1500L)
         if (isHoldingExit) {
             if (state.settings.hapticsEnabled) haptics.playWarmHeartbeat(HapticIntensity.DEEP)
-            onConfirmedExitToXiaomiHome()
+            onConfirmedExit()
         }
     }
 
@@ -152,155 +222,180 @@ private fun NightSanctuaryScreen(onConfirmedExitToXiaomiHome: () -> Unit) {
         }
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
+            .graphicsLayer { alpha = containerAlpha }
             .background(NightPalette.ObsidianBg)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(
-            text = "栖夜 · 极限极简桌面（全面屏手势完整保留）",
-            color = NightPalette.CandleAmber.copy(alpha = 0.85f),
-            fontSize = 12.sp
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = timeText,
-            color = NightPalette.WarmLinen,
-            fontSize = 54.sp,
-            fontWeight = FontWeight.ExtraLight
-        )
-        Text(
-            text = lockHint,
-            color = NightPalette.MutedAsh,
-            fontSize = 12.sp,
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(modifier = Modifier.height(14.dp))
-        LivingFlameCanvas(warmth = state.flame.warmth, size = 140.dp)
-        Text(
-            text = "${state.flame.stageName} · 暖意 ${state.flame.warmth}%",
-            color = NightPalette.CandleAmber,
-            fontSize = 13.sp
-        )
-
-        Spacer(modifier = Modifier.height(18.dp))
-
-        Button(
-            onClick = {
-                val intent = Intent(context, MainActivity::class.java).apply {
-                    putExtra("open_tab", "breathing")
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                }
-                context.startActivity(intent)
-            },
-            colors = ButtonDefaults.buttonColors(
-                containerColor = NightPalette.CandleAmber,
-                contentColor = Color(0xFF1A1208)
-            ),
-            shape = RoundedCornerShape(100.dp),
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-        ) {
-            Text("闭眼 · 60 秒掌心触觉呼吸", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-        }
-
-        Spacer(modifier = Modifier.height(18.dp))
-        Text(
-            text = "白名单工具（用完上滑回桌面也会自动回到这里）",
-            color = NightPalette.MutedAsh,
-            fontSize = 12.sp,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(utilityApps) { app ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(NightPalette.DeepSurface)
-                        .clickable {
-                            context.packageManager.getLaunchIntentForPackage(app.packageName)?.let {
-                                context.startActivity(it)
-                            }
-                        }
-                        .padding(horizontal = 18.dp, vertical = 15.dp)
-                ) {
-                    Text(
-                        text = app.label,
-                        color = NightPalette.WarmLinen,
-                        fontSize = 15.sp
-                    )
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = contentScale
+                    scaleY = contentScale
                 }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            OutlinedButton(
-                onClick = {
-                    val intent = Intent(context, MainActivity::class.java).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    }
-                    context.startActivity(intent)
-                },
-                shape = RoundedCornerShape(100.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(46.dp)
-            ) {
-                Text("进入栖夜主页", color = NightPalette.WarmLinen, fontSize = 13.sp)
-            }
+            Text(
+                text = "栖夜 · 极限极简桌面（全面屏手势完整保留）",
+                color = NightPalette.CandleAmber.copy(alpha = 0.85f),
+                fontSize = 12.sp
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = timeText,
+                color = NightPalette.WarmLinen,
+                fontSize = 54.sp,
+                fontWeight = FontWeight.ExtraLight
+            )
 
-            // Deliberate 1.5s Hold-to-Exit button with amber fill bar
             Box(
                 modifier = Modifier
-                    .weight(1f)
-                    .height(46.dp)
-                    .clip(RoundedCornerShape(100.dp))
-                    .background(NightPalette.DeepSurface)
-                    .pointerInput(Unit) {
-                        detectTapGestures(
-                            onPress = {
-                                isHoldingExit = true
-                                tryAwaitRelease()
-                                isHoldingExit = false
-                            }
-                        )
-                    },
+                    .fillMaxWidth()
+                    .height(34.dp),
                 contentAlignment = Alignment.Center
             ) {
-                if (exitProgress > 0f) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth(exitProgress)
-                            .align(Alignment.CenterStart)
-                            .background(NightPalette.CandleAmber.copy(alpha = 0.35f))
+                if (!showBackLockBanner) {
+                    Text(
+                        text = "极限极简模式已锁定 · 滑动返回不会退出",
+                        color = NightPalette.MutedAsh,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center
                     )
                 }
-                Text(
-                    text = if (isHoldingExit) "松手取消 · 保持按住…" else "长按退出极简",
-                    color = if (isHoldingExit) NightPalette.CandleAmber else NightPalette.MutedAsh,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
-                )
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = showBackLockBanner,
+                    enter = fadeIn(animationSpec = tween(180)),
+                    exit = fadeOut(animationSpec = tween(300))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(NightPalette.CandleAmber.copy(alpha = 0.18f))
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = "极简守夜已锁定 · 长按右下角 1.5 秒退出",
+                            color = NightPalette.CandleAmber,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            LivingFlameCanvas(warmth = state.flame.warmth, size = 140.dp)
+            Text(
+                text = "${state.flame.stageName} · 暖意 ${state.flame.warmth}%",
+                color = NightPalette.CandleAmber,
+                fontSize = 13.sp
+            )
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            Button(
+                onClick = onOpenBreathing,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = NightPalette.CandleAmber,
+                    contentColor = Color(0xFF1A1208)
+                ),
+                shape = RoundedCornerShape(100.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+            ) {
+                Text("闭眼 · 60 秒掌心触觉呼吸", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+            Text(
+                text = "白名单工具（用完上滑回桌面也会自动回到这里）",
+                color = NightPalette.MutedAsh,
+                fontSize = 12.sp,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(utilityApps) { app ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(NightPalette.DeepSurface)
+                            .clickable { onLaunchUtilityApp(app.packageName) }
+                            .padding(horizontal = 18.dp, vertical = 15.dp)
+                    ) {
+                        Text(
+                            text = app.label,
+                            color = NightPalette.WarmLinen,
+                            fontSize = 15.sp
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = onOpenMainHome,
+                    shape = RoundedCornerShape(100.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(46.dp)
+                ) {
+                    Text("进入栖夜主页", color = NightPalette.WarmLinen, fontSize = 13.sp)
+                }
+
+                // Deliberate 1.5s Hold-to-Exit button with amber fill bar
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(46.dp)
+                        .clip(RoundedCornerShape(100.dp))
+                        .background(NightPalette.DeepSurface)
+                        .pointerInput(Unit) {
+                            detectTapGestures(
+                                onPress = {
+                                    isHoldingExit = true
+                                    tryAwaitRelease()
+                                    isHoldingExit = false
+                                }
+                            )
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (exitProgress > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(exitProgress)
+                                .align(Alignment.CenterStart)
+                                .background(NightPalette.CandleAmber.copy(alpha = 0.35f))
+                        )
+                    }
+                    Text(
+                        text = if (isHoldingExit) "松手取消 · 保持按住…" else "长按退出极简",
+                        color = if (isHoldingExit) NightPalette.CandleAmber else NightPalette.MutedAsh,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
             }
         }
     }

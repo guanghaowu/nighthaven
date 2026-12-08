@@ -1,15 +1,14 @@
 package com.nighthaven.app.platform
 
 import android.accessibilityservice.AccessibilityService
-import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
 import com.nighthaven.app.data.NightHavenRepository
 import com.nighthaven.app.domain.engine.UnlockSanctuaryPolicy
-import com.nighthaven.app.ui.launcher.NightLauncherActivity
 import com.nighthaven.app.ui.overlay.NightOverlayController
+import com.nighthaven.app.ui.overlay.NightSanctuaryOverlayController
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -37,6 +36,10 @@ class NightGuardAccessibilityService : AccessibilityService() {
         private val expiryRunnables = ConcurrentHashMap<String, Runnable>()
 
         fun isRunning(): Boolean = instance != null
+
+        fun resetForegroundPackage() {
+            currentForegroundPackage = null
+        }
 
         fun performGoHome(): Boolean {
             return instance?.performGlobalAction(GLOBAL_ACTION_HOME) ?: false
@@ -96,9 +99,20 @@ class NightGuardAccessibilityService : AccessibilityService() {
         ) {
             return
         }
-        if (isOverlayShowing.get() || NightOverlayController.isShowing()) return
+        if (isOverlayShowing.get() ||
+            NightOverlayController.isShowing() ||
+            NightSanctuaryOverlayController.isShowing()
+        ) {
+            return
+        }
 
         val activePkg = resolveForegroundPackage(event) ?: return
+        if (activePkg == packageName) {
+            // Track our own foreground state so returning from MainActivity to com.miui.home
+            // is never skipped by the activePkg == currentForegroundPackage guard.
+            currentForegroundPackage = packageName
+            return
+        }
         if (shouldIgnoreSystemPackage(activePkg)) return
 
         val now = System.currentTimeMillis()
@@ -110,24 +124,17 @@ class NightGuardAccessibilityService : AccessibilityService() {
         val state = NightHavenRepository.state.value
 
         // Ultra-Minimalist Sanctuary Lock (Xiaomi Ultra Battery Saver feel + Full-Screen Gestures intact):
-        // When user swipes up Home to com.miui.home while Sanctuary Lock is active, bounce right back
-        // into NightLauncherActivity so distracting apps stay completely invisible!
+        // When user swipes Home to com.miui.home while Sanctuary Lock is active, show the Sanctuary
+        // instantly in TYPE_APPLICATION_OVERLAY (bypassing ActivityTaskManager / transient-hide / BAL).
         if (activePkg == "com.miui.home") {
             val shouldRedirect = UnlockSanctuaryPolicy.shouldRedirectHomeToSanctuary(
                 sanctuaryLockActive = state.settings.sanctuaryLockActive,
                 mode = state.settings.unlockSanctuaryMode,
                 isNightWindow = NightHavenRepository.isNightWindowNow()
             )
-            if (shouldRedirect && now - lastSanctuaryRedirectMs > 600L) {
+            if (shouldRedirect && now - lastSanctuaryRedirectMs > 400L) {
                 lastSanctuaryRedirectMs = now
-                val intent = Intent(this, NightLauncherActivity::class.java).apply {
-                    addFlags(
-                        Intent.FLAG_ACTIVITY_NEW_TASK or
-                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                            Intent.FLAG_ACTIVITY_CLEAR_TOP
-                    )
-                }
-                runCatching { startActivity(intent) }
+                NightSanctuaryOverlayController.show(this)
             }
             return
         }
@@ -165,8 +172,7 @@ class NightGuardAccessibilityService : AccessibilityService() {
     }
 
     private fun shouldIgnoreSystemPackage(pkg: String): Boolean {
-        return pkg == packageName ||
-            pkg == "com.android.systemui" ||
+        return pkg == "com.android.systemui" ||
             pkg.contains("inputmethod") ||
             pkg.contains("keyboard")
     }
