@@ -11,6 +11,7 @@ import com.nighthaven.app.domain.model.GuardSettings
 import com.nighthaven.app.domain.model.NightEvent
 import com.nighthaven.app.domain.model.NightHavenState
 import com.nighthaven.app.domain.model.NightWindow
+import com.nighthaven.app.domain.model.UnlockSanctuaryMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -223,6 +224,7 @@ object NightHavenRepository {
                 put("endHour", s.nightWindow.endHour)
                 put("endMinute", s.nightWindow.endMinute)
                 put("hapticsEnabled", s.hapticsEnabled)
+                put("unlockSanctuaryMode", s.unlockSanctuaryMode.name)
                 put("keepAliveNotification", s.keepAliveNotification)
                 put("hyperOsRecentsLockedConfirmed", s.hyperOsRecentsLockedConfirmed)
                 put("monitoredPackages", JSONArray(s.monitoredPackages.toList()))
@@ -268,6 +270,9 @@ object NightHavenRepository {
                     endMinute = sj.optInt("endMinute", 30)
                 ),
                 hapticsEnabled = sj.optBoolean("hapticsEnabled", true),
+                unlockSanctuaryMode = UnlockSanctuaryMode.entries.firstOrNull {
+                    it.name == sj.optString("unlockSanctuaryMode", "")
+                } ?: UnlockSanctuaryMode.NIGHT_ONLY,
                 monitoredPackages = sj.optJSONArray("monitoredPackages")?.toStringSet()
                     ?: GuardSettings.DEFAULT_MONITORED_PACKAGES,
                 pinnedUtilityPackages = sj.optJSONArray("pinnedUtilityPackages")?.toStringSet()

@@ -91,10 +91,17 @@ data class NightEvent(
     val note: String = ""
 )
 
+enum class UnlockSanctuaryMode(val label: String) {
+    OFF("关闭"),
+    NIGHT_ONLY("仅深夜时段"),
+    ALWAYS_ON("全天候开启")
+}
+
 data class GuardSettings(
     val guardEnabled: Boolean = true,
     val nightWindow: NightWindow = NightWindow(),
     val hapticsEnabled: Boolean = true,
+    val unlockSanctuaryMode: UnlockSanctuaryMode = UnlockSanctuaryMode.NIGHT_ONLY,
     val monitoredPackages: Set<String> = DEFAULT_MONITORED_PACKAGES,
     val pinnedUtilityPackages: Set<String> = DEFAULT_UTILITY_PACKAGES,
     val keepAliveNotification: Boolean = true,

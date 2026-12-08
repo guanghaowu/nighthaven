@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import com.nighthaven.app.data.NightHavenRepository
 import com.nighthaven.app.domain.model.NightHavenState
 import com.nighthaven.app.domain.model.NightWindow
+import com.nighthaven.app.domain.model.UnlockSanctuaryMode
 import com.nighthaven.app.platform.HyperOsHealthStatus
 import com.nighthaven.app.platform.HyperOsSurvivalHelper
 import com.nighthaven.app.platform.InstalledAppInfo
@@ -178,18 +179,45 @@ fun GuardSetupScreen(
             }
         }
 
-        // Extensible Night Launcher + Whitelist
-        SectionCard(title = "深夜极简桌面 & 白名单工具（已选 ${state.settings.pinnedUtilityPackages.size} 个）") {
+        // Extensible Minimalist Sanctuary (Unlock Auto-Launch — 100% preserves Xiaomi Full-Screen Gestures!)
+        SectionCard(title = "极简沉浸桌面 & 白名单工具（已选 ${state.settings.pinnedUtilityPackages.size} 个）") {
             Text(
-                text = if (health.isNightLauncherDefault)
-                    "已设为默认桌面：解锁直达且清后台不退出。下方白名单可自由加入你的音频/阅读/冥想软件："
-                else
-                    "可自由添加音频软件（网易云/Spotify/小宇宙）、阅读、微光等工具到深夜极简桌面：",
+                text = "完全保留小米全面屏手势（绝不变三键）！自由决定什么时候解锁手机自动直达极简桌面：",
                 color = NightPalette.MutedAsh,
                 fontSize = 12.sp,
                 lineHeight = 18.sp
             )
             Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                UnlockSanctuaryMode.entries.forEach { mode ->
+                    val selected = state.settings.unlockSanctuaryMode == mode
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(
+                                if (selected) NightPalette.CandleAmber.copy(alpha = 0.22f)
+                                else NightPalette.ElevatedCard
+                            )
+                            .clickable {
+                                NightHavenRepository.updateSettings { it.copy(unlockSanctuaryMode = mode) }
+                            }
+                            .padding(vertical = 9.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = mode.label,
+                            color = if (selected) NightPalette.CandleAmber else NightPalette.WarmLinen,
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -209,7 +237,7 @@ fun GuardSetupScreen(
                 shape = RoundedCornerShape(100.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("+ 自定义深夜白名单（音频/阅读/学习软件）", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Text("+ 自定义白名单工具（音频/阅读/学习软件）", fontSize = 13.sp, fontWeight = FontWeight.Medium)
             }
             Spacer(modifier = Modifier.height(6.dp))
             Row(
@@ -217,7 +245,7 @@ fun GuardSetupScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Button(
-                    onClick = { HyperOsSurvivalHelper.openDefaultHomeSettings(context) },
+                    onClick = { HyperOsSurvivalHelper.openXiaomiPopupPermission(context) },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = NightPalette.CandleAmber,
                         contentColor = Color(0xFF1A1208)
@@ -225,7 +253,7 @@ fun GuardSetupScreen(
                     shape = RoundedCornerShape(100.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("设为默认桌面", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("开「后台弹出界面」", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
                 OutlinedButton(
                     onClick = {
@@ -234,7 +262,7 @@ fun GuardSetupScreen(
                     shape = RoundedCornerShape(100.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("预览深夜桌面", color = NightPalette.WarmLinen, fontSize = 13.sp)
+                    Text("立即进入极简桌面", color = NightPalette.WarmLinen, fontSize = 12.sp)
                 }
             }
         }

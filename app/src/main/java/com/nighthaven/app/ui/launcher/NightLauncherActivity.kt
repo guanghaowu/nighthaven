@@ -5,7 +5,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -41,7 +41,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nighthaven.app.MainActivity
 import com.nighthaven.app.data.NightHavenRepository
-import com.nighthaven.app.platform.HyperOsSurvivalHelper
 import com.nighthaven.app.ui.components.LivingFlameCanvas
 import com.nighthaven.app.ui.theme.NightHavenTheme
 import com.nighthaven.app.ui.theme.NightPalette
@@ -50,10 +49,9 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
 /**
- * Optional Minimalist Night Launcher (HOME intent).
- * Key HyperOS breakthrough: Because this Activity IS the Home Launcher when selected,
- * Xiaomi's "Clear All Recents" CANNOT kill your night sanctuary.
- * Monitored entertainment apps (Bilibili, Douyin, TikTok) are intentionally omitted here.
+ * Minimalist Night Sanctuary screen.
+ * Auto-opens on screen unlock (when enabled in OFF / NIGHT_ONLY / ALWAYS_ON)
+ * while preserving Xiaomi HyperOS's native Full-Screen Gestures 100%.
  */
 class NightLauncherActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,7 +59,7 @@ class NightLauncherActivity : ComponentActivity() {
         NightHavenRepository.init(this)
         setContent {
             NightHavenTheme {
-                NightLauncherScreen()
+                NightSanctuaryScreen(onExitToXiaomiHome = { finish() })
             }
         }
     }
@@ -70,7 +68,7 @@ class NightLauncherActivity : ComponentActivity() {
 private data class UtilityAppEntry(val packageName: String, val label: String)
 
 @Composable
-private fun NightLauncherScreen() {
+private fun NightSanctuaryScreen(onExitToXiaomiHome: () -> Unit) {
     val context = LocalContext.current
     val state by NightHavenRepository.state.collectAsState()
     var timeText by remember { mutableStateOf(LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))) }
@@ -85,7 +83,7 @@ private fun NightLauncherScreen() {
     val utilityApps = remember(state.settings.pinnedUtilityPackages) {
         val pm = context.packageManager
         state.settings.pinnedUtilityPackages.mapNotNull { pkg ->
-            val launch = pm.getLaunchIntentForPackage(pkg) ?: return@mapNotNull null
+            pm.getLaunchIntentForPackage(pkg) ?: return@mapNotNull null
             val label = runCatching {
                 pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
             }.getOrDefault(pkg)
@@ -98,30 +96,12 @@ private fun NightLauncherScreen() {
             .fillMaxSize()
             .background(NightPalette.ObsidianBg)
             .statusBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 22.dp),
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        val isDefaultLauncher = HyperOsSurvivalHelper.isNightLauncherDefaultHome(context)
-        if (!isDefaultLauncher) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(NightPalette.CandleAmber.copy(alpha = 0.15f))
-                    .clickable { HyperOsSurvivalHelper.openDefaultHomeSettings(context) }
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
-            ) {
-                Text(
-                    text = "当前为预览模式 · 点此将「栖夜·深夜桌面」设为默认桌面，解锁后就会自动直达这里 →",
-                    color = NightPalette.CandleAmber,
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp
-                )
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-        }
         Text(
-            text = "栖夜 · 深夜极简桌面",
+            text = "栖夜 · 极简沉浸桌面（全面屏手势模式）",
             color = NightPalette.CandleAmber.copy(alpha = 0.8f),
             fontSize = 12.sp
         )
@@ -129,17 +109,17 @@ private fun NightLauncherScreen() {
         Text(
             text = timeText,
             color = NightPalette.WarmLinen,
-            fontSize = 48.sp,
-            fontWeight = FontWeight.Light
+            fontSize = 52.sp,
+            fontWeight = FontWeight.ExtraLight
         )
         Text(
-            text = "娱乐与直播入口已折叠 · 清后台也不会关闭守护",
+            text = "解锁直达：${state.settings.unlockSanctuaryMode.label} · 娱乐流已隐藏",
             color = NightPalette.MutedAsh,
             fontSize = 12.sp
         )
 
         Spacer(modifier = Modifier.height(14.dp))
-        LivingFlameCanvas(warmth = state.flame.warmth, size = 136.dp)
+        LivingFlameCanvas(warmth = state.flame.warmth, size = 140.dp)
         Text(
             text = "${state.flame.stageName} · 暖意 ${state.flame.warmth}%",
             color = NightPalette.CandleAmber,
@@ -160,7 +140,7 @@ private fun NightLauncherScreen() {
                 containerColor = NightPalette.CandleAmber,
                 contentColor = Color(0xFF1A1208)
             ),
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(100.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)
@@ -170,7 +150,7 @@ private fun NightLauncherScreen() {
 
         Spacer(modifier = Modifier.height(18.dp))
         Text(
-            text = "深夜白名单工具（仅保留必要联系与阅读）",
+            text = "我的极简白名单工具（在护栏页可自由增删）",
             color = NightPalette.MutedAsh,
             fontSize = 12.sp,
             modifier = Modifier.fillMaxWidth()
@@ -187,15 +167,14 @@ private fun NightLauncherScreen() {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(16.dp))
                         .background(NightPalette.DeepSurface)
-                        .border(1.dp, NightPalette.SubtleBorder, RoundedCornerShape(14.dp))
                         .clickable {
                             context.packageManager.getLaunchIntentForPackage(app.packageName)?.let {
                                 context.startActivity(it)
                             }
                         }
-                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .padding(horizontal = 18.dp, vertical = 15.dp)
                 ) {
                     Text(
                         text = app.label,
@@ -218,17 +197,17 @@ private fun NightLauncherScreen() {
                     }
                     context.startActivity(intent)
                 },
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(100.dp),
                 modifier = Modifier.weight(1f)
             ) {
                 Text("进入栖夜主页", color = NightPalette.WarmLinen, fontSize = 13.sp)
             }
             OutlinedButton(
-                onClick = { HyperOsSurvivalHelper.openDefaultHomeSettings(context) },
-                shape = RoundedCornerShape(12.dp),
+                onClick = onExitToXiaomiHome,
+                shape = RoundedCornerShape(100.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                Text("切回小米桌面", color = NightPalette.MutedAsh, fontSize = 13.sp)
+                Text("返回小米桌面", color = NightPalette.MutedAsh, fontSize = 13.sp)
             }
         }
     }

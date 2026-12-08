@@ -33,21 +33,14 @@
             </intent-filter>
         </activity>
 
-        <!-- Optional Minimalist Night Launcher: survives HyperOS Clear All Recents -->
+        <!-- Minimalist Night Sanctuary: auto-launched on unlock without hijacking Xiaomi HOME/Gestures -->
         <activity
             android:name=".ui.launcher.NightLauncherActivity"
             android:exported="true"
             android:label="@string/night_launcher_label"
             android:launchMode="singleTask"
-            android:clearTaskOnLaunch="true"
-            android:stateNotNeeded="true"
-            android:theme="@style/Theme.NightHaven">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.HOME" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity>
+            android:excludeFromRecents="false"
+            android:theme="@style/Theme.NightHaven" />
 
         <service
             android:name=".platform.NightGuardAccessibilityService"

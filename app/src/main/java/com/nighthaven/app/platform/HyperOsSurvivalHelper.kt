@@ -107,6 +107,24 @@ object HyperOsSurvivalHelper {
         }
     }
 
+    /**
+     * Deep-links into Xiaomi HyperOS "Other Permissions" where user can grant
+     * "Display pop-up windows while running in the background" (后台弹出界面)
+     * so unlock-to-sanctuary works seamlessly while keeping Full-Screen Gestures.
+     */
+    fun openXiaomiPopupPermission(context: Context) {
+        val permIntent = Intent("miui.intent.action.APP_PERM_EDITOR").apply {
+            setClassName(
+                "com.miui.securitycenter",
+                "com.miui.permcenter.permissions.PermissionsEditorActivity"
+            )
+            putExtra("extra_pkgname", context.packageName)
+        }
+        if (!safeStart(context, permIntent)) {
+            openAppDetailsSettings(context)
+        }
+    }
+
     fun openDefaultHomeSettings(context: Context) {
         if (!safeStart(context, Intent(Settings.ACTION_HOME_SETTINGS))) {
             safeStart(context, Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))

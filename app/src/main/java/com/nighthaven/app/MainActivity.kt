@@ -48,6 +48,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nighthaven.app.data.NightHavenRepository
 import com.nighthaven.app.domain.model.EmotionTag
 import com.nighthaven.app.platform.HyperOsSurvivalHelper
+import com.nighthaven.app.platform.NightKeepAliveService
 import com.nighthaven.app.ui.screens.BreathingScreen
 import com.nighthaven.app.ui.screens.CardsScreen
 import com.nighthaven.app.ui.screens.GuardSetupScreen
@@ -69,6 +70,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         NightHavenRepository.init(this)
+        if (NightHavenRepository.state.value.settings.keepAliveNotification) {
+            NightKeepAliveService.start(this)
+        }
         handleIntent(intent)
         setContent {
             NightHavenTheme {
