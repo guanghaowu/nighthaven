@@ -48,6 +48,7 @@ import com.nighthaven.app.domain.engine.MicroCardLibrary
 import com.nighthaven.app.domain.model.EmotionTag
 import com.nighthaven.app.domain.model.FrictionChallenge
 import com.nighthaven.app.domain.model.FrictionTier
+import com.nighthaven.app.domain.model.UsageIntention
 import com.nighthaven.app.platform.AffectiveHapticsEngine
 import com.nighthaven.app.platform.HapticIntensity
 import com.nighthaven.app.ui.components.LivingFlameCanvas
@@ -58,15 +59,20 @@ import kotlinx.coroutines.delay
 fun NightOverlayContent(
     appName: String,
     challenge: FrictionChallenge,
+    isNightWindow: Boolean,
     flameWarmth: Int,
     hapticsEnabled: Boolean,
     haptics: AffectiveHapticsEngine,
     readCardIds: Set<String>,
     onChooseRetreat: (EmotionTag?) -> Unit,
-    onChooseProceed: (EmotionTag?) -> Unit
+    onChooseProceed: (EmotionTag?, Int) -> Unit
 ) {
     var secondsLeft by remember(challenge) { mutableIntStateOf(challenge.waitSeconds) }
     var selectedEmotion by remember { mutableStateOf<EmotionTag?>(null) }
+    var selectedIntention by remember(isNightWindow) {
+        mutableStateOf(if (isNightWindow) UsageIntention.MINDLESS else UsageIntention.QUICK_BREAK)
+    }
+    var studyTopic by remember { mutableStateOf("") }
     var showMicroCard by remember { mutableStateOf(false) }
 
     val mathInputs = remember(challenge) {
@@ -103,7 +109,11 @@ fun NightOverlayContent(
         onDispose { haptics.cancel() }
     }
 
-    val challengePassed = when (challenge.tier) {
+    val dynamicGraceMinutes = FrictionEngine.computeGraceMinutes(selectedIntention, isNightWindow)
+    val needsNightStudyTopic = FrictionEngine.requiresStudyTopic(selectedIntention, isNightWindow)
+    val studyGoalValid = FrictionEngine.isStudyGoalValid(selectedIntention, isNightWindow, studyTopic)
+
+    val challengePassed = studyGoalValid && when (challenge.tier) {
         FrictionTier.DAYTIME_GENTLE, FrictionTier.NIGHT_TIER_1_BREATH -> secondsLeft == 0
         FrictionTier.NIGHT_TIER_2_MATH ->
             secondsLeft == 0 && FrictionEngine.isMathSolved(challenge.mathQuestions, mathInputs)
@@ -274,6 +284,71 @@ fun NightOverlayContent(
             Spacer(modifier = Modifier.height(16.dp))
         }
 
+        // Intent-Gated Dynamic Grace Selector (3m mindless / 10m break / 45m or 60m study)
+        Text(
+            text = "这次打开「$appName」的真实目的？",
+            color = NightPalette.MutedAsh,
+            fontSize = 12.sp,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            val intentions = if (isNightWindow) {
+                listOf(UsageIntention.MINDLESS, UsageIntention.QUICK_BREAK, UsageIntention.STUDY_45)
+            } else {
+                UsageIntention.entries
+            }
+            intentions.forEach { intent ->
+                val selected = selectedIntention == intent
+                val mins = FrictionEngine.computeGraceMinutes(intent, isNightWindow)
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(100.dp))
+                        .background(
+                            if (selected) NightPalette.CandleAmber.copy(alpha = 0.22f)
+                            else NightPalette.DeepSurface
+                        )
+                        .clickable {
+                            selectedIntention = intent
+                            if (hapticsEnabled) haptics.playWarmHeartbeat(HapticIntensity.GENTLE)
+                        }
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = "${intent.label} · ${mins}m",
+                        color = if (selected) NightPalette.CandleAmber else NightPalette.WarmLinen,
+                        fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                    )
+                }
+            }
+        }
+
+        if (needsNightStudyTopic) {
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedTextField(
+                value = studyTopic,
+                onValueChange = { studyTopic = it.take(30) },
+                singleLine = true,
+                placeholder = { Text("深夜学习防自欺：写下具体学什么（至少 3 字）", color = NightPalette.MutedAsh, fontSize = 12.sp) },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = NightPalette.CalmSage,
+                    unfocusedBorderColor = NightPalette.SubtleBorder,
+                    focusedTextColor = NightPalette.WarmLinen,
+                    unfocusedTextColor = NightPalette.WarmLinen
+                ),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
         // Primary Retreat Button (always reachable!)
         Button(
             onClick = { onChooseRetreat(selectedEmotion) },
@@ -296,7 +371,7 @@ fun NightOverlayContent(
         Spacer(modifier = Modifier.height(10.dp))
 
         OutlinedButton(
-            onClick = { onChooseProceed(selectedEmotion) },
+            onClick = { onChooseProceed(selectedEmotion, dynamicGraceMinutes) },
             enabled = challengePassed,
             shape = RoundedCornerShape(100.dp),
             modifier = Modifier
@@ -305,8 +380,9 @@ fun NightOverlayContent(
         ) {
             val label = when {
                 secondsLeft > 0 -> "先跟掌心呼吸停一停（还剩 ${secondsLeft} 秒）"
+                !studyGoalValid -> "请先写下 3 字以上具体学习主题"
                 !challengePassed -> "完成上方清醒验证后才可放行"
-                else -> "仍要进入「$appName」（仅放行 ${challenge.graceMinutesIfProceed} 分钟）"
+                else -> "按「${selectedIntention.label}」放行 $dynamicGraceMinutes 分钟"
             }
             Text(
                 text = label,

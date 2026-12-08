@@ -3,6 +3,7 @@ package com.nighthaven.app.domain.engine
 import com.nighthaven.app.domain.model.FrictionChallenge
 import com.nighthaven.app.domain.model.FrictionTier
 import com.nighthaven.app.domain.model.MathQuestion
+import com.nighthaven.app.domain.model.UsageIntention
 import kotlin.random.Random
 
 /**
@@ -99,5 +100,29 @@ object FrictionEngine {
         }
         val normReq = normalize(required)
         return normReq.isNotEmpty() && normalize(input) == normReq
+    }
+
+    /**
+     * Intent-Gated Dynamic Grace:
+     * - Mindless drift -> 3 min
+     * - Quick break -> 10 min (day) / 5 min (night)
+     * - Explicit study -> 45 or 60 min (day) / 30 min (night, requires >=3-char topic)
+     */
+    fun computeGraceMinutes(intention: UsageIntention, isNightWindow: Boolean): Int {
+        return when (intention) {
+            UsageIntention.MINDLESS -> 3
+            UsageIntention.QUICK_BREAK -> if (isNightWindow) 5 else 10
+            UsageIntention.STUDY_45 -> if (isNightWindow) 30 else 45
+            UsageIntention.STUDY_60 -> if (isNightWindow) 30 else 60
+        }
+    }
+
+    fun requiresStudyTopic(intention: UsageIntention, isNightWindow: Boolean): Boolean {
+        return isNightWindow && (intention == UsageIntention.STUDY_45 || intention == UsageIntention.STUDY_60)
+    }
+
+    fun isStudyGoalValid(intention: UsageIntention, isNightWindow: Boolean, topicInput: String): Boolean {
+        if (!requiresStudyTopic(intention, isNightWindow)) return true
+        return topicInput.trim().length >= 3
     }
 }

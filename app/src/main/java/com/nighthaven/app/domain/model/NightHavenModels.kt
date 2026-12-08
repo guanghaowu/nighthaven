@@ -7,6 +7,13 @@ enum class FrictionTier {
     NIGHT_TIER_3_SOBER_TYPING
 }
 
+enum class UsageIntention(val label: String) {
+    MINDLESS("漫无目的"),
+    QUICK_BREAK("短暂放松"),
+    STUDY_45("刷课学习"),
+    STUDY_60("深度刷课")
+}
+
 enum class EmotionTag(val label: String, val subtitle: String) {
     LONELY("宿舍太安静 · 有点孤单", "想找点活生生的人气陪着"),
     JOB_STRESS("求职/备考压力大", "脑子紧绷，想找个出口麻痹一下"),

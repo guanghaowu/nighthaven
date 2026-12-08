@@ -2,6 +2,7 @@ package com.nighthaven.app.domain
 
 import com.nighthaven.app.domain.engine.FrictionEngine
 import com.nighthaven.app.domain.model.FrictionTier
+import com.nighthaven.app.domain.model.UsageIntention
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -48,5 +49,20 @@ class FrictionEngineTest {
         val phrase = "此刻我清醒选择放行，看完即刻放下手机去睡觉"
         assertTrue(FrictionEngine.isSoberPhraseMatched(phrase, "此刻我清醒选择放行 看完即刻放下手机去睡觉"))
         assertFalse(FrictionEngine.isSoberPhraseMatched(phrase, "随便打几个字"))
+    }
+
+    @Test
+    fun intentGatedGrace_grantsLongerStudyAndGuardsNightSelfDeception() {
+        assertEquals(3, FrictionEngine.computeGraceMinutes(UsageIntention.MINDLESS, false))
+        assertEquals(10, FrictionEngine.computeGraceMinutes(UsageIntention.QUICK_BREAK, false))
+        assertEquals(45, FrictionEngine.computeGraceMinutes(UsageIntention.STUDY_45, false))
+        assertEquals(60, FrictionEngine.computeGraceMinutes(UsageIntention.STUDY_60, false))
+
+        assertEquals(5, FrictionEngine.computeGraceMinutes(UsageIntention.QUICK_BREAK, true))
+        assertEquals(30, FrictionEngine.computeGraceMinutes(UsageIntention.STUDY_45, true))
+
+        assertTrue(FrictionEngine.isStudyGoalValid(UsageIntention.STUDY_45, false, ""))
+        assertFalse(FrictionEngine.isStudyGoalValid(UsageIntention.STUDY_45, true, "学习"))
+        assertTrue(FrictionEngine.isStudyGoalValid(UsageIntention.STUDY_45, true, "计网第三章"))
     }
 }

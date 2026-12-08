@@ -185,6 +185,7 @@ object NightOverlayController {
                     NightOverlayContent(
                         appName = appName.ifBlank { "娱乐应用" },
                         challenge = challenge,
+                        isNightWindow = isNight,
                         flameWarmth = state.flame.warmth,
                         hapticsEnabled = state.settings.hapticsEnabled,
                         haptics = haptics,
@@ -199,18 +200,18 @@ object NightOverlayController {
                                 dismissOnMain(returnedHome = false)
                             }
                         },
-                        onChooseProceed = { emotion ->
+                        onChooseProceed = { emotion, graceMinutes ->
                             haptics.cancel()
                             if (!isPreview) {
                                 NightHavenRepository.recordProceeded(
                                     packageName = targetPackage,
-                                    graceMinutes = challenge.graceMinutesIfProceed,
+                                    graceMinutes = graceMinutes,
                                     emotion = emotion
                                 )
                                 NightGuardAccessibilityService.scheduleGraceExpiry(
                                     packageName = targetPackage,
                                     appName = appName.ifBlank { "娱乐应用" },
-                                    graceMinutes = challenge.graceMinutesIfProceed
+                                    graceMinutes = graceMinutes
                                 )
                             }
                             dismissOnMain(returnedHome = false)
