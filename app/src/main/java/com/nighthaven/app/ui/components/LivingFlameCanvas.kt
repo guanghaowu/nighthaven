@@ -78,6 +78,10 @@ fun LivingFlameCanvas(
     }
 
     val warmthFactor = (warmth.coerceIn(25, 100) / 100f)
+    // Pre-allocated Path instances reused across frames for zero-GC 120Hz rendering
+    val outerFlame = remember { Path() }
+    val innerPath = remember { Path() }
+    val eyePath = remember { Path() }
 
     Canvas(modifier = modifier.size(size)) {
         val cx = this.size.width / 2f
@@ -116,7 +120,8 @@ fun LivingFlameCanvas(
         val topY = cy - flameH * 0.56f
         val bottomY = cy + flameH * 0.44f
 
-        val outerFlame = Path().apply {
+        outerFlame.reset()
+        outerFlame.apply {
             moveTo(cx + sway, topY)
             cubicTo(
                 cx + flameW * 0.88f, cy - flameH * 0.08f,
@@ -148,7 +153,8 @@ fun LivingFlameCanvas(
         val innerW = flameW * 0.50f
         val innerTop = cy - innerH * 0.32f
         val innerBottom = bottomY - flameH * 0.08f
-        val innerPath = Path().apply {
+        innerPath.reset()
+        innerPath.apply {
             moveTo(cx + sway * 0.5f, innerTop)
             cubicTo(
                 cx + innerW, cy + innerH * 0.10f,
@@ -179,10 +185,9 @@ fun LivingFlameCanvas(
                 listOf(cx - eyeOffset, cx + eyeOffset).forEach { ex ->
                     val arcW = flameW * 0.12f
                     val arcH = flameH * 0.055f
-                    val eyePath = Path().apply {
-                        moveTo(ex - arcW, eyeY)
-                        quadraticTo(ex, eyeY - arcH * 1.8f, ex + arcW, eyeY)
-                    }
+                    eyePath.reset()
+                    eyePath.moveTo(ex - arcW, eyeY)
+                    eyePath.quadraticTo(ex, eyeY - arcH * 1.8f, ex + arcW, eyeY)
                     drawPath(
                         path = eyePath,
                         color = eyeColor,

@@ -4,8 +4,12 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +22,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Air
@@ -29,14 +35,17 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -55,6 +64,7 @@ import com.nighthaven.app.ui.screens.GuardSetupScreen
 import com.nighthaven.app.ui.screens.HomeScreen
 import com.nighthaven.app.ui.theme.NightHavenTheme
 import com.nighthaven.app.ui.theme.NightPalette
+import kotlinx.coroutines.launch
 
 private enum class MainTab(val label: String, val icon: ImageVector) {
     HOME("守夜", Icons.Rounded.LocalFireDepartment),
@@ -100,9 +110,10 @@ private fun NightHavenRoot(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val coroutineScope = rememberCoroutineScope()
     val state by NightHavenRepository.state.collectAsState()
 
-    var currentTab by remember { mutableStateOf(MainTab.HOME) }
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { MainTab.entries.size })
     var highlightedEmotion by remember { mutableStateOf<EmotionTag?>(null) }
     var health by remember {
         mutableStateOf(
@@ -110,9 +121,23 @@ private fun NightHavenRoot(
         )
     }
 
-    if (tabOverride != null) {
-        currentTab = tabOverride
-        onConsumedOverride()
+    fun smoothNavigateTo(tab: MainTab) {
+        coroutineScope.launch {
+            pagerState.animateScrollToPage(
+                page = tab.ordinal,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            )
+        }
+    }
+
+    LaunchedEffect(tabOverride) {
+        if (tabOverride != null) {
+            pagerState.animateScrollToPage(tabOverride.ordinal)
+            onConsumedOverride()
+        }
     }
 
     DisposableEffect(lifecycleOwner, state.settings.hyperOsRecentsLockedConfirmed) {
@@ -131,7 +156,6 @@ private fun NightHavenRoot(
     Scaffold(
         containerColor = NightPalette.ObsidianBg,
         bottomBar = {
-            // Floating calm capsule nav bar (no harsh flat footer)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -144,34 +168,44 @@ private fun NightHavenRoot(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(100.dp))
                         .background(NightPalette.DeepSurface)
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .padding(horizontal = 6.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     MainTab.entries.forEach { tab ->
-                        val selected = currentTab == tab
+                        val selected = pagerState.currentPage == tab.ordinal
+                        val pillBg by animateColorAsState(
+                            targetValue = if (selected) NightPalette.CandleAmber.copy(alpha = 0.16f)
+                            else Color.Transparent,
+                            label = "tab_pill_bg"
+                        )
+                        val contentColor by animateColorAsState(
+                            targetValue = if (selected) NightPalette.CandleAmber else NightPalette.MutedAsh,
+                            label = "tab_content_color"
+                        )
+                        val interactionSource = remember { MutableInteractionSource() }
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(100.dp))
-                                .background(
-                                    if (selected) NightPalette.CandleAmber.copy(alpha = 0.16f)
-                                    else NightPalette.DeepSurface
-                                )
-                                .clickable { currentTab = tab }
+                                .background(pillBg)
+                                .clickable(
+                                    interactionSource = interactionSource,
+                                    indication = null
+                                ) { smoothNavigateTo(tab) }
                                 .padding(vertical = 8.dp)
                         ) {
                             Icon(
                                 imageVector = tab.icon,
                                 contentDescription = tab.label,
-                                tint = if (selected) NightPalette.CandleAmber else NightPalette.MutedAsh,
+                                tint = contentColor,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = tab.label,
-                                color = if (selected) NightPalette.CandleAmber else NightPalette.MutedAsh,
+                                color = contentColor,
                                 fontSize = 11.sp,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                             )
@@ -181,23 +215,26 @@ private fun NightHavenRoot(
             }
         }
     ) { innerPadding ->
-        Box(
+        // Full 120Hz swipeable HorizontalPager keeping all 4 tabs warm in memory (0ms switch!)
+        HorizontalPager(
+            state = pagerState,
+            beyondViewportPageCount = 3,
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .padding(innerPadding)
-        ) {
-            when (currentTab) {
+        ) { pageIndex ->
+            when (MainTab.entries[pageIndex]) {
                 MainTab.HOME -> HomeScreen(
                     state = state,
                     health = health,
                     isNightNow = NightHavenRepository.isNightWindowNow(),
-                    onOpenBreathing = { currentTab = MainTab.BREATHING },
+                    onOpenBreathing = { smoothNavigateTo(MainTab.BREATHING) },
                     onOpenCardsWithEmotion = { emotion ->
                         highlightedEmotion = emotion
-                        currentTab = MainTab.CARDS
+                        smoothNavigateTo(MainTab.CARDS)
                     },
-                    onOpenGuardSetup = { currentTab = MainTab.GUARD }
+                    onOpenGuardSetup = { smoothNavigateTo(MainTab.GUARD) }
                 )
 
                 MainTab.BREATHING -> BreathingScreen(

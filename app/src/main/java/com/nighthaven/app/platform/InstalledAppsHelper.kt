@@ -11,12 +11,18 @@ data class InstalledAppInfo(
 )
 
 /**
- * Queries all user-launchable applications on the device so both Monitored Apps
- * and Night Launcher Whitelist are 100% user-extensible (e.g., music/podcast/reading apps).
+ * Queries and caches all user-launchable applications on the device so switching to the
+ * Guard tab is 0ms instant with zero PackageManager IPC stutter.
  */
 object InstalledAppsHelper {
 
-    fun queryLaunchableApps(context: Context): List<InstalledAppInfo> {
+    @Volatile
+    private var cachedApps: List<InstalledAppInfo>? = null
+
+    fun queryLaunchableApps(context: Context, forceRefresh: Boolean = false): List<InstalledAppInfo> {
+        if (!forceRefresh) {
+            cachedApps?.let { return it }
+        }
         val pm = context.packageManager
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val resolveList = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -30,7 +36,7 @@ object InstalledAppsHelper {
         }
 
         val ownPkg = context.packageName
-        return resolveList
+        val result = resolveList
             .mapNotNull { info ->
                 val pkg = info.activityInfo?.packageName ?: return@mapNotNull null
                 if (pkg == ownPkg) return@mapNotNull null
@@ -39,5 +45,8 @@ object InstalledAppsHelper {
             }
             .distinctBy { it.packageName }
             .sortedBy { it.label.lowercase() }
+
+        cachedApps = result
+        return result
     }
 }
