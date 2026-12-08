@@ -1,39 +1,50 @@
-# 栖夜 · NightHaven
+# NightHaven (栖夜)
 
-> **1.16 MB · 零联网物理隐私 · 宿舍完全静音 · 100% 保留全面屏手势的深夜极简防沉迷与触觉伴侣**
+<p align="left">
+  <a href="https://github.com/guanghaowu/nighthaven/actions/workflows/android-ci.yml"><img src="https://github.com/guanghaowu/nighthaven/actions/workflows/android-ci.yml/badge.svg" alt="Android CI"></a>
+  <img src="https://img.shields.io/badge/APK-1.16%20MB-F4B860" alt="APK Size">
+  <img src="https://img.shields.io/badge/Internet%20Permission-NONE-7FB69E" alt="Zero Internet Permission">
+  <img src="https://img.shields.io/badge/License-MIT-blue" alt="MIT License">
+</p>
 
-**栖夜（NightHaven）** 是一款用原生 **Kotlin + Jetpack Compose** 打造的离线优先 Android 工具，专为深夜躺床时习惯性滑入 B 站 / 抖音 / TikTok 直播与短视频、事后陷入空虚和疲惫的大学生与职场人设计。
+**English** | [简体中文](README_ZH.md)
 
-它不贩卖焦虑、不做羞耻打卡清零惩罚，而是用**“硬核递增阻力 + 情感触觉温暖感”**把你从深夜算法泥潭里稳稳拉回现实生活。
+> **A 1.16 MB, zero-internet, dorm-silent Android nocturnal sanctuary & anti-doomscrolling companion — built with native Kotlin + Jetpack Compose, preserving 100% of system Full-Screen Gestures.**
 
----
+**NightHaven** is designed for people who find themselves mindlessly pulled into late-night livestreams, short-form videos, or softcore feeds when stressed or lonely — and who are tired of preachy blockers that reset streaks to zero or get killed by a single swipe in Recents.
 
-## 核心特性
-
-* **物理级隐私安全屋**：未申请 `INTERNET` 联网权限（系统底层彻底断网），无障碍服务明确关闭屏幕文字读取（`canRetrieveWindowContent="false"`），支持 **JSON 一键导出/恢复本地备份**。
-* **零黑屏极限极简桌面（100% 保留全面屏手势）**：不劫持系统 `CATEGORY_HOME`（解决小米澎湃 OS 第三方桌面必丢全面屏手势痛点），通过 `TYPE_APPLICATION_OVERLAY` + `fitInsetsTypes = 0` + 全品牌默认桌面动态识别实现全屏无缝覆盖与 `<5ms` 零黑屏切换，内置 1.5 秒长按安全退出。
-* **深夜 3 阶自适应递增阻力**：白天 8 秒轻提醒不打扰学习；进入深夜高危时段后按尝试次数阶梯升级（15 秒触觉呼吸 → 2 道前额叶心算题 → 45 秒清醒手打确认）。
-* **全机应用自由扩展**：支持扫描手机内全部已安装应用，自由管理「受守护的娱乐/直播应用」与「极简桌面白名单工具」（音频、阅读、学习软件任意添加）。
-* **宿舍静音「掌心触觉呼吸」（Affective Haptics）**：调动线性马达 `VibrationEffect` 合成 4 秒渐强吸气 / 6 秒渐弱吐气波形（轻柔 / 适中 / 沉稳 3 档），配合纯黑宿舍模式，闭眼握在掌心即可安抚多巴胺冲动。
-* **零惩罚记忆型活火苗**：自然眨眼、长按月牙眼抱抱同步心跳、读取近 7 天本地行为归因动态回应、睡前 10 秒「具身卸压烧烦恼仪式」与 22 张科学去羞耻暗光微卡片。
-* **极致轻量与低功耗**：R8 全量瘦身后仅 **~1.2 MB**，离屏/切后台自动冻结动画至 `0%` GPU 占用，无障碍仅监听 `typeWindowStateChanged`。
+Instead of shame, it combines **adaptive cognitive friction**, **silent linear-motor affective haptics**, and a **non-punitive living flame companion**.
 
 ---
 
-## 本地构建与测试
+## Key Features
+
+* **Physically Air-Gapped Privacy**: Deliberately omits `android.permission.INTERNET` in `AndroidManifest.xml`. The Accessibility Service sets `canRetrieveWindowContent="false"` (reads package switches only — never messages, passwords, or screen text). Includes one-tap local JSON backup & restore.
+* **Zero-Black-Screen Minimalist Sanctuary (100% Full-Screen Gestures Preserved)**: Does **not** hijack `CATEGORY_HOME` (avoiding Xiaomi HyperOS's infamous 3-button navigation downgrade). Renders an instant `<5ms`, edge-to-edge (`fitInsetsTypes = 0`) `TYPE_APPLICATION_OVERLAY` sanctuary on unlock or Home swipe across major OEM launchers (Xiaomi/HyperOS, Huawei, Honor, OPPO, vivo, Samsung, Pixel), with a deliberate 1.5s hold-to-exit safety hatch.
+* **3-Tier Adaptive Night Friction**: Gentle 8s pause during the day; escalates during your custom high-risk night window (`15s haptic breathing` → `20s + 2 mental math puzzles` → `45s + sober commitment typing`).
+* **100% Extensible App Pickers**: Searchable full-device pickers for both **Monitored Distraction Apps** and **Minimalist Sanctuary Whitelist** (audio, reading, meditation, and utility apps).
+* **Silent Dorm-Safe Affective Haptics**: Synthesizes 3-level (`Gentle / Balanced / Deep`) 4s inhale / 6s exhale waveforms via `VibrationEffect` for X-axis linear motors, plus a Pure-Black Eyes-Closed mode and a 10-second **Tactile Ignition** onboarding ritual.
+* **Memory-Aware Living Flame & Ember Ritual**: Natural blinking, Hold-to-Hug crescent eyes with synced heartbeat haptics, 7-day local behavioral attribution insights, a 26-particle physics **"Burn-a-Worry"** bedtime closure ritual, and 22 evidence-based dark micro-cards.
+* **Ultra-Light & Low-Power**: **1.16 MB** R8-shrunk Release APK, off-screen/background animation pause (`0%` GPU when hidden), and `typeWindowStateChanged`-only accessibility filtering.
+
+---
+
+## Download
+
+Grab the latest signed Release APK from [GitHub Releases](https://github.com/guanghaowu/nighthaven/releases).
+
+## Build & Test Locally
 
 ```bash
-# 运行全部 7 组纯领域层 JVM 单元测试
+# Run all 7 pure-domain JVM unit test suites
 ./gradlew testDebugUnitTest
 
-# 构建 R8 瘦身 Release APK（无 keystore.properties 时自动回退 Debug 签名，开箱即编）
+# Build R8-shrunk Release APK (automatically falls back to debug signing when keystore.properties is absent)
 ./gradlew assembleRelease
 ```
 
-> **发布正式签名说明**：维护者在根目录放置不纳入 Git 的 `keystore.properties`（包含 `storeFile` / `storePassword` / `keyAlias` / `keyPassword`）即可自动使用正式发布密钥签名。
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the Clean Architecture layers and [SECURITY.md](SECURITY.md) for the privacy audit details.
 
----
+## License
 
-## 开源协议
-
-基于 [MIT License](LICENSE) 开源。欢迎提交 Issue、PR 或分享给同样被深夜算法困扰的朋友。
+MIT License — see [LICENSE](LICENSE).
