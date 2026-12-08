@@ -140,13 +140,21 @@ private fun NightHavenRoot(
         }
     }
 
+    // Track lifecycle RESUMED state so animations drop to 0% GPU when backgrounded
+    var isAppResumed by remember { mutableStateOf(true) }
+
     DisposableEffect(lifecycleOwner, state.settings.hyperOsRecentsLockedConfirmed) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                health = HyperOsSurvivalHelper.checkStatus(
-                    context,
-                    state.settings.hyperOsRecentsLockedConfirmed
-                )
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    isAppResumed = true
+                    health = HyperOsSurvivalHelper.checkStatus(
+                        context,
+                        state.settings.hyperOsRecentsLockedConfirmed
+                    )
+                }
+                Lifecycle.Event.ON_PAUSE -> isAppResumed = false
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -215,20 +223,23 @@ private fun NightHavenRoot(
             }
         }
     ) { innerPadding ->
-        // Full 120Hz swipeable HorizontalPager keeping all 4 tabs warm in memory (0ms switch!)
+        // 120Hz swipeable HorizontalPager; beyondViewportPageCount = 1 keeps adjacent swipe instant
+        // while avoiding extra off-screen GPU/RAM overhead, and isActive pauses hidden animations at 0% GPU.
         HorizontalPager(
             state = pagerState,
-            beyondViewportPageCount = 3,
+            beyondViewportPageCount = 1,
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .padding(innerPadding)
         ) { pageIndex ->
+            val pageActive = isAppResumed && pagerState.currentPage == pageIndex
             when (MainTab.entries[pageIndex]) {
                 MainTab.HOME -> HomeScreen(
                     state = state,
                     health = health,
                     isNightNow = NightHavenRepository.isNightWindowNow(),
+                    isActive = pageActive,
                     onOpenBreathing = { smoothNavigateTo(MainTab.BREATHING) },
                     onOpenCardsWithEmotion = { emotion ->
                         highlightedEmotion = emotion
@@ -239,7 +250,8 @@ private fun NightHavenRoot(
 
                 MainTab.BREATHING -> BreathingScreen(
                     flameWarmth = state.flame.warmth,
-                    hapticsEnabled = state.settings.hapticsEnabled
+                    hapticsEnabled = state.settings.hapticsEnabled,
+                    isActive = pageActive
                 )
 
                 MainTab.CARDS -> CardsScreen(

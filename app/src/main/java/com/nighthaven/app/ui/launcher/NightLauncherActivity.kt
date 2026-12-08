@@ -204,10 +204,12 @@ fun NightSanctuaryContent(
         label = "exit_hold_progress"
     )
 
+    // Align wakeups strictly to minute boundaries (4x fewer battery wakeups than 15s polling)
     LaunchedEffect(Unit) {
         while (true) {
             timeText = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
-            delay(15_000L)
+            val msIntoMinute = System.currentTimeMillis() % 60_000L
+            delay((60_000L - msIntoMinute).coerceAtLeast(1000L))
         }
     }
 

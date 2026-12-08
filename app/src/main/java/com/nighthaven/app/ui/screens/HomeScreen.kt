@@ -58,6 +58,7 @@ fun HomeScreen(
     state: NightHavenState,
     health: HyperOsHealthStatus,
     isNightNow: Boolean,
+    isActive: Boolean = true,
     onOpenBreathing: () -> Unit,
     onOpenCardsWithEmotion: (EmotionTag) -> Unit,
     onOpenGuardSetup: () -> Unit
@@ -180,6 +181,7 @@ fun HomeScreen(
                 warmth = state.flame.warmth,
                 size = 204.dp,
                 isHugging = isHugging,
+                isActive = isActive,
                 modifier = Modifier.pointerInput(isNightNow, state.lastEmotion, state.settings.hapticsEnabled) {
                     detectTapGestures(
                         onTap = {

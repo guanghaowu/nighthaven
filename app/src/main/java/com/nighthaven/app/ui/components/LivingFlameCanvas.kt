@@ -38,27 +38,38 @@ fun LivingFlameCanvas(
     warmth: Int,
     size: Dp = 172.dp,
     isHugging: Boolean = false,
+    isActive: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val transition = rememberInfiniteTransition(label = "living_flame")
-    val breath by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "flame_breath"
-    )
-    val drift by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 9000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "ember_drift"
-    )
+    val breath: Float
+    val drift: Float
+    if (isActive) {
+        val transition = rememberInfiniteTransition(label = "living_flame")
+        val animatedBreath by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 3800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "flame_breath"
+        )
+        val animatedDrift by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2f * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 9000, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "ember_drift"
+        )
+        breath = animatedBreath
+        drift = animatedDrift
+    } else {
+        // Zero GPU/CPU draw churn when tab is off-screen or app is paused
+        breath = 0.35f
+        drift = 0f
+    }
 
     val hugScale by animateFloatAsState(
         targetValue = if (isHugging) 1.12f else 1.0f,
@@ -66,9 +77,13 @@ fun LivingFlameCanvas(
         label = "hug_scale"
     )
 
-    // Natural blinking every ~4.5 seconds
+    // Natural blinking every ~4.5 seconds (only while active)
     var isBlinking by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(isActive) {
+        if (!isActive) {
+            isBlinking = false
+            return@LaunchedEffect
+        }
         while (true) {
             delay(4400L)
             isBlinking = true

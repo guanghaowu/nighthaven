@@ -22,7 +22,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             // Sign with debug key by default so the release APK installs directly on Redmi K70E
             // without requiring manual jarsigner/apksigner setup during personal testing.
             signingConfig = signingConfigs.getByName("debug")

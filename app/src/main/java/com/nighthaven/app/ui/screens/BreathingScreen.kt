@@ -43,7 +43,8 @@ import kotlinx.coroutines.delay
 @Composable
 fun BreathingScreen(
     flameWarmth: Int,
-    hapticsEnabled: Boolean
+    hapticsEnabled: Boolean,
+    isActive: Boolean = true
 ) {
     val context = LocalContext.current
     val haptics = remember { AffectiveHapticsEngine(context) }
@@ -170,7 +171,7 @@ fun BreathingScreen(
         }
 
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            LivingFlameCanvas(warmth = flameWarmth, size = 204.dp)
+            LivingFlameCanvas(warmth = flameWarmth, size = 204.dp, isActive = isActive)
             Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = "${secondsLeft}s",
