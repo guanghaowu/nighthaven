@@ -1,5 +1,8 @@
 package com.nighthaven.app.ui.screens
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -68,6 +71,39 @@ fun GuardSetupScreen(
     var installedApps by remember { mutableStateOf<List<InstalledAppInfo>>(emptyList()) }
     var showMonitoredPicker by remember { mutableStateOf(false) }
     var showWhitelistPicker by remember { mutableStateOf(false) }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val ok = runCatching {
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(NightHavenRepository.exportStateJson().toByteArray(Charsets.UTF_8))
+            }
+            true
+        }.getOrDefault(false)
+        Toast.makeText(
+            context,
+            if (ok) "本地数据已备份为 JSON 文件 ✓" else "导出失败，请重试",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val ok = runCatching {
+            val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.readText()
+                ?: return@runCatching false
+            NightHavenRepository.importStateJson(raw)
+        }.getOrDefault(false)
+        Toast.makeText(
+            context,
+            if (ok) "已无损恢复本地备份 ✓" else "备份文件格式无效，原数据未受影响",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
 
     LaunchedEffect(Unit) {
         installedApps = withContext(Dispatchers.IO) {
@@ -342,6 +378,36 @@ fun GuardSetupScreen(
                             fontSize = 11.sp
                         )
                     }
+                }
+            }
+        }
+
+        // Local JSON Backup & Restore (100% Data Sovereignty)
+        SectionCard(title = "本地数据主权 · 一键备份与恢复") {
+            Text(
+                text = "零联网、零云端上传。换机或卸载前可一键导出 JSON 备份，随时无损恢复全部暖意与行为记录：",
+                color = NightPalette.MutedAsh,
+                fontSize = 12.sp,
+                lineHeight = 18.sp
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = { exportBackupLauncher.launch("nighthaven_backup.json") },
+                    shape = RoundedCornerShape(100.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("导出 JSON 备份", color = NightPalette.CandleAmber, fontSize = 12.sp)
+                }
+                OutlinedButton(
+                    onClick = { importBackupLauncher.launch(arrayOf("application/json", "text/plain")) },
+                    shape = RoundedCornerShape(100.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("从备份恢复", color = NightPalette.WarmLinen, fontSize = 12.sp)
                 }
             }
         }

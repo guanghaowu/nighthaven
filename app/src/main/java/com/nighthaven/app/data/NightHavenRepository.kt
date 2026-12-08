@@ -151,6 +151,43 @@ object NightHavenRepository {
         }
     }
 
+    fun recordWorryReleased(worryText: String, emotion: EmotionTag? = null) {
+        val sessionKey = currentSessionKey()
+        mutateState { current ->
+            val aligned = FlameCompanionEngine.alignNightSession(current.flame, sessionKey)
+            val nextFlame = aligned.copy(
+                warmth = (aligned.warmth + 3).coerceAtMost(100),
+                totalWorriesReleased = aligned.totalWorriesReleased + 1
+            )
+            val event = NightEvent(
+                timestampMs = System.currentTimeMillis(),
+                type = "WORRY_RELEASED",
+                emotion = emotion?.name ?: "",
+                note = worryText.trim().take(80)
+            )
+            val nextPending = current.pendingPostcardId
+                ?: CompanionDialogueEngine.nextUnreadPostcard(current.collectedPostcardIds)?.id
+            current.copy(
+                flame = nextFlame,
+                pendingPostcardId = nextPending,
+                recentEvents = (listOf(event) + current.recentEvents).take(MAX_EVENTS)
+            )
+        }
+    }
+
+    fun exportStateJson(): String {
+        return serialize(_state.value).toString(2)
+    }
+
+    fun importStateJson(raw: String): Boolean {
+        return runCatching {
+            val parsed = deserialize(JSONObject(raw))
+            val aligned = FlameCompanionEngine.alignNightSession(parsed.flame, currentSessionKey())
+            mutateState { parsed.copy(flame = aligned) }
+            true
+        }.getOrDefault(false)
+    }
+
     fun collectPendingPostcard() {
         mutateState { current ->
             val pending = current.pendingPostcardId ?: return@mutateState current
@@ -237,6 +274,7 @@ object NightHavenRepository {
                 put("totalBreathingSessions", f.totalBreathingSessions)
                 put("totalSlipsRepaired", f.totalSlipsRepaired)
                 put("totalHugs", f.totalHugs)
+                put("totalWorriesReleased", f.totalWorriesReleased)
                 put("tonightAttempts", f.tonightAttempts)
                 put("tonightResisted", f.tonightResisted)
                 put("lastSessionDateKey", f.lastSessionDateKey)
@@ -294,6 +332,7 @@ object NightHavenRepository {
                 totalBreathingSessions = fj.optInt("totalBreathingSessions", 0),
                 totalSlipsRepaired = fj.optInt("totalSlipsRepaired", 0),
                 totalHugs = fj.optInt("totalHugs", 0),
+                totalWorriesReleased = fj.optInt("totalWorriesReleased", 0),
                 tonightAttempts = fj.optInt("tonightAttempts", 0),
                 tonightResisted = fj.optInt("tonightResisted", 0),
                 lastSessionDateKey = fj.optString("lastSessionDateKey", "")

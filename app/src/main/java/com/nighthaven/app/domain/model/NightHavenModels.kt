@@ -63,6 +63,7 @@ data class FlameState(
     val totalBreathingSessions: Int = 0,
     val totalSlipsRepaired: Int = 0,
     val totalHugs: Int = 0,
+    val totalWorriesReleased: Int = 0,
     val tonightAttempts: Int = 0,
     val tonightResisted: Int = 0,
     val lastSessionDateKey: String = ""

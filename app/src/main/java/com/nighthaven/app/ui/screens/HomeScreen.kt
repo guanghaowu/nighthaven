@@ -40,14 +40,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nighthaven.app.data.NightHavenRepository
 import com.nighthaven.app.domain.engine.CompanionDialogueEngine
-import com.nighthaven.app.domain.engine.FlameCompanionEngine
+import com.nighthaven.app.domain.engine.MemoryCompanionEngine
 import com.nighthaven.app.domain.engine.MicroCardLibrary
 import com.nighthaven.app.domain.model.EmotionTag
 import com.nighthaven.app.domain.model.NightHavenState
 import com.nighthaven.app.platform.AffectiveHapticsEngine
 import com.nighthaven.app.platform.HapticIntensity
 import com.nighthaven.app.platform.HyperOsHealthStatus
+import com.nighthaven.app.ui.components.BurnWorryDialog
 import com.nighthaven.app.ui.components.LivingFlameCanvas
+import androidx.compose.material3.OutlinedButton
 import com.nighthaven.app.ui.theme.NightPalette
 import kotlinx.coroutines.delay
 
@@ -63,12 +65,29 @@ fun HomeScreen(
     val context = LocalContext.current
     val haptics = remember { AffectiveHapticsEngine(context) }
     var isHugging by remember { mutableStateOf(false) }
-    var speechBubble by remember {
+    var showBurnWorry by remember { mutableStateOf(false) }
+    val weeklyInsight = remember(state.recentEvents) {
+        MemoryCompanionEngine.computeWeeklyInsight(state.recentEvents)
+    }
+    var speechBubble by remember(state.recentEvents.size, state.lastEmotion, isNightNow) {
         mutableStateOf(
-            FlameCompanionEngine.compassionateGreeting(state.flame, isNightNow, state.lastEmotion)
+            MemoryCompanionEngine.memoryAwareGreeting(state, weeklyInsight, isNightNow)
         )
     }
     var postcardExpanded by remember { mutableStateOf(false) }
+
+    if (showBurnWorry) {
+        BurnWorryDialog(
+            hapticsEnabled = state.settings.hapticsEnabled,
+            haptics = haptics,
+            onWorryBurned = { text ->
+                NightHavenRepository.recordWorryReleased(text, state.lastEmotion)
+                showBurnWorry = false
+                speechBubble = "「$text」已经烧成火星啦。暖意 +3%，今晚安心睡吧。"
+            },
+            onDismiss = { showBurnWorry = false }
+        )
+    }
 
     val pendingPostcard = remember(state.pendingPostcardId) {
         CompanionDialogueEngine.findPostcard(state.pendingPostcardId)
@@ -272,6 +291,66 @@ fun HomeScreen(
                     text = "闭眼 · 掌心触觉呼吸",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Embodied Closure Ritual CTA
+            OutlinedButton(
+                onClick = { showBurnWorry = true },
+                shape = RoundedCornerShape(100.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(46.dp)
+            ) {
+                Text(
+                    text = "睡前卸压 · 把今天压着你的一件事烧进火苗",
+                    color = NightPalette.WarmLinen.copy(alpha = 0.88f),
+                    fontSize = 13.sp
+                )
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // 7-Day Local Behavioral Attribution Card (pure on-device insight)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(NightPalette.DeepSurface)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "近 7 天本地行为归因（纯离线数据）",
+                    color = NightPalette.CalmSage,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "守住冲动 ${weeklyInsight.resistedLast7Days} 次 · 守住率 ${weeklyInsight.successRatePercent}%",
+                        color = NightPalette.WarmLinen,
+                        fontSize = 13.sp
+                    )
+                    Text(
+                        text = "已卸压 ${weeklyInsight.worriesReleasedLast7Days} 次",
+                        color = NightPalette.CandleAmber,
+                        fontSize = 12.sp
+                    )
+                }
+                val triggerLine = buildString {
+                    append(weeklyInsight.topTriggerEmotion?.let { "主要诱因：${it.label}" } ?: "持续记录中，用满 3 晚即可浮现你的情绪规律")
+                    weeklyInsight.peakRiskHour?.let { append(" · 高危时段 %02d:00".format(it)) }
+                }
+                Text(
+                    text = triggerLine,
+                    color = NightPalette.MutedAsh,
+                    fontSize = 12.sp
                 )
             }
 
